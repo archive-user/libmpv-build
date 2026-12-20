@@ -5,6 +5,12 @@ artifacts/
 result
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
 
 # 内嵌构建脚本运行时生成的依赖源码/产物
 scripts/build/*/deps/
@@ -22,3 +28,10 @@ scripts/build/ohos/*.zip
 # 一次性诊断报告
 probe-report.json
 probe-errors.txt
+
+# CI 构建日志 (仅本地分析用)
+build-android.txt
+build-darwin.txt
+build-linux.txt
+build-ohos.txt
+build-windows.txt

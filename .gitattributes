@@ -1,0 +1,33 @@
+# 统一以 LF 存入索引; 对会被 CI 直接执行的脚本/配置强制工作区也保持 LF,
+# 避免 Windows 上 core.autocrlf=true 把 .sh/.nix 转成 CRLF 导致 CI 报
+# "\r: command not found" 之类的错误。
+* text=auto
+
+.gitattributes text eol=lf
+.gitignore text eol=lf
+*.sh text eol=lf
+*.nix text eol=lf
+*.py text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.txt text eol=lf
+*.patch text eol=lf
+
+# 二进制产物不做行尾转换
+*.aar binary
+*.7z binary
+*.jar binary
+*.zip binary
+*.tar binary
+*.tar.gz binary
+*.tar.xz binary
+*.so binary
+*.dll binary
+*.dylib binary
+*.a binary
+*.png binary
+*.jpg binary
+*.icns binary

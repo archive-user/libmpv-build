@@ -105,12 +105,13 @@ def _parse_scalar(text: str) -> Any:
 
 
 class _Line:
-    __slots__ = ("indent", "text", "lineno")
+    __slots__ = ("indent", "text", "lineno", "raw")
 
-    def __init__(self, indent: int, text: str, lineno: int) -> None:
+    def __init__(self, indent: int, text: str, lineno: int, raw: str = "") -> None:
         self.indent = indent
         self.text = text
         self.lineno = lineno
+        self.raw = raw
 
 
 def _preprocess(text: str) -> list[_Line]:
@@ -120,8 +121,59 @@ def _preprocess(text: str) -> list[_Line]:
         if not stripped.strip():
             continue
         indent = len(stripped) - len(stripped.lstrip(" "))
-        lines.append(_Line(indent, stripped.strip(), lineno))
+        lines.append(_Line(indent, stripped.strip(), lineno, stripped))
     return lines
+
+
+_BLOCK_SCALAR_RE = re.compile(r"^[|>][+-]?$")
+
+
+def _parse_block_scalar(lines: list[_Line], pos: int, indent: int, style: str) -> tuple[str, int]:
+    """解析 YAML 块标量 (| |- |+ > >-), 返回 (文本, 新位置).
+
+    注意: 注释剥离发生在预处理阶段, 块内的 '#' 也会被当作注释去掉.
+    """
+    folded = style[0] == ">"
+    chomp = style[1:] if len(style) > 1 else ""
+    block: list[_Line] = []
+    while pos < len(lines) and lines[pos].indent > indent:
+        block.append(lines[pos])
+        pos += 1
+    if not block:
+        return "", pos
+
+    base = min(item.indent for item in block)
+    texts: list[str] = []
+    for item in block:
+        raw = item.raw
+        if raw.startswith(" " * base):
+            raw = raw[base:]
+        else:
+            raw = raw.lstrip()
+        texts.append(raw.rstrip())
+
+    if folded:
+        # 折叠样式: 同一段内的换行折叠为空格, 空行保留为换行
+        value = ""
+        for text in texts:
+            if not text:
+                value += "\n"
+            elif value and not value.endswith("\n"):
+                value += " " + text
+            else:
+                value += text
+    else:
+        value = "\n".join(texts)
+
+    if chomp == "-":
+        value = value.rstrip("\n")
+    elif chomp == "+":
+        value += "\n"
+    else:
+        value = value.rstrip("\n")
+        if value:
+            value += "\n"
+    return value, pos
 
 
 def _parse_block(lines: list[_Line], pos: int, indent: int) -> tuple[Any, int]:
@@ -148,7 +200,9 @@ def _parse_map(lines: list[_Line], pos: int, indent: int) -> tuple[dict[str, Any
         key_s = str(_parse_scalar(key))
         rest = rest.strip()
         pos += 1
-        if rest:
+        if _BLOCK_SCALAR_RE.match(rest):
+            result[key_s], pos = _parse_block_scalar(lines, pos, indent, rest)
+        elif rest:
             result[key_s] = _parse_scalar(rest)
         elif pos < len(lines) and lines[pos].indent > indent:
             child, pos = _parse_block(lines, pos, lines[pos].indent)
@@ -173,7 +227,9 @@ def _parse_list(lines: list[_Line], pos: int, indent: int) -> tuple[list[Any], i
             item: dict[str, Any] = {}
             key_s = str(_parse_scalar(key))
             rest = rest.strip()
-            if rest:
+            if _BLOCK_SCALAR_RE.match(rest):
+                item[key_s], pos = _parse_block_scalar(lines, pos, indent, rest)
+            elif rest:
                 item[key_s] = _parse_scalar(rest)
             elif pos < len(lines) and lines[pos].indent > indent:
                 child, pos = _parse_block(lines, pos, lines[pos].indent)
@@ -456,6 +512,45 @@ def manifest_digest() -> str:
     return digest(load_manifest())
 
 
+def _normalize_types(obj: Any) -> Any:
+    """把 PyYAML 解析出的日期等非 JSON 类型转成字符串, 便于与内置解析器比对."""
+    import datetime
+
+    if isinstance(obj, dict):
+        return {k: _normalize_types(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_normalize_types(v) for v in obj]
+    if isinstance(obj, (datetime.date, datetime.datetime)):
+        return str(obj)
+    return obj
+
+
+def selftest() -> list[str]:
+    """用内置解析器与 PyYAML 交叉校验所有配置文件.
+
+    CI 未安装 PyYAML 时会走内置解析器, 因此两者必须得到一致结果;
+    该检查可以在提交前就发现"本地 PyYAML 能解析、CI 内置解析器不行"的问题.
+    """
+    errors: list[str] = []
+    try:
+        import yaml  # type: ignore
+    except ImportError:
+        return ["未安装 PyYAML, 无法交叉校验 (CI 会走内置解析器)"]
+
+    for name in ("manifest.yaml", "flavors.yaml", "platforms.yaml"):
+        path = CONFIG_DIR / name
+        text = path.read_text(encoding="utf-8")
+        try:
+            fallback = _parse_fallback(text)
+        except ConfigError as exc:
+            errors.append(f"{name}: 内置解析器失败: {exc}")
+            continue
+        reference = yaml.safe_load(text)
+        if _normalize_types(fallback) != _normalize_types(reference):
+            errors.append(f"{name}: 内置解析器结果与 PyYAML 不一致")
+    return errors
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="统一配置加载与校验")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -486,7 +581,7 @@ def main() -> int:
             errors, warnings = validate_manifest(load_manifest())
             plat_errors, plat_warnings = validate_platforms(platforms_cfg)
             flav_errors, flav_warnings = validate_flavors(flavors_cfg, platforms_cfg)
-            errors = errors + plat_errors + flav_errors
+            errors = errors + plat_errors + flav_errors + selftest()
             warnings = warnings + plat_warnings + flav_warnings
             for warning in warnings:
                 print(f"警告: {warning}", file=sys.stderr)

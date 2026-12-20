@@ -51,7 +51,7 @@ platforms:
         pattern: "libmpv-*.tar.gz"
         format: libs
     mediakit_package: media_kit_libs_{os}_{variant}
-    note: "复用原项目验证过的方案: 把 runner 预装的 Xcode_16.1.0.app 注册进 Nix store (xcode.nix 的 outputHash 一致)"
+    note: "复用原项目验证过的方案: 把 runner 预装的 Xcode_16.1.0.app 注册进 Nix store (xcode.nix 的 outputHash 一致); 可用目标: libs=ios+arm64/iossimulator+{arm64,amd64,universal}/macos+{arm64,amd64,universal}, xcframeworks=ios+universal/macos+universal"
 
   linux:
     description: Linux (x86_64)

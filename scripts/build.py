@@ -54,6 +54,11 @@ def _resolve_script(template: str, args: argparse.Namespace, platform: str) -> s
         "variant": args.variant,
         "flavor": normalize(platform, "flavor", args.flavor),
     }
+    if platform == "darwin":
+        # flake 里 ios 没有 universal 的 libs, 只有 xcframeworks
+        # (见 nix/utils/targets/{libs-frameworks,xcframeworks}.nix)
+        if values["os"] == "ios" and values["arch"] == "universal" and args.format is None:
+            values["format"] = "xcframeworks"
     try:
         return template.format(**values)
     except KeyError as exc:
