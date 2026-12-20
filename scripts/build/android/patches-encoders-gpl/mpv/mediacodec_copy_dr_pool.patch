@@ -1,0 +1,36 @@
+diff --git a/video/decode/vd_lavc.c b/video/decode/vd_lavc.c
+index a1834e240..c9301ea7c 100644
+--- a/video/decode/vd_lavc.c
++++ b/video/decode/vd_lavc.c
+@@ -1497,6 +1497,21 @@ static const struct mp_filter_info vd_lavc_filter = {
+     .destroy = vd_lavc_destroy,
+ };
+ 
++// Allocate software frames for copied hwdec directly from the VO upload pool.
++// This lets av_hwframe_transfer_data() write into buffers that vo_gpu can
++// upload without an extra staging copy.
++static struct mp_image *hwdec_swpool_alloc(void *pctx, int fmt, int w, int h)
++{
++    vd_ffmpeg_ctx *ctx = pctx;
++    if (!ctx->vo)
++        return NULL;
++
++    // Android GL vendors are classified as SLOW_DR by mpv, so requesting
++    // HOST_CACHED makes vo_gpu reject the DR buffer entirely. Use flags=0 to
++    // still get a GPU-upload buffer and avoid an extra staging copy.
++    return vo_get_image(ctx->vo, fmt, w, h, 32, 0);
++}
++
+ static struct mp_decoder *create(struct mp_filter *parent,
+                                  struct mp_codec_params *codec,
+                                  const char *decoder)
+@@ -1534,6 +1549,9 @@ static struct mp_decoder *create(struct mp_filter *parent,
+         ctx->force_swdec = info->force_swdec;
+     }
+ 
++    if (ctx->vo)
++        mp_image_pool_set_allocator(ctx->hwdec_swpool, hwdec_swpool_alloc, ctx);
++
+     reinit(vd);
+ 
+     if (!ctx->avctx) {

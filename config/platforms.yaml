@@ -1,119 +1,94 @@
 # 平台定义 / Platform build descriptors
 #
-# 每个平台指向一个 vendored 构建脚本 (现有项目), 统一层只负责:
-#   1. 从 manifest.yaml 注入锁定的依赖版本
-#   2. 从 flavors.yaml 注入功能开关
-#   3. 调用平台脚本
-#   4. 按 flavors.yaml 的命名规范归档产物
+# 本项目完全自包含: 每个平台的构建脚本已内嵌到 scripts/build/<platform>/,
+# 不依赖任何外部 archive-user 项目. 构建时直接从上游 (mpv/ffmpeg 等) 拉取源码,
+# 版本由 manifest.yaml 锁定.
 #
-# vendor_ref 锁定构建脚本自身的版本, 防止现有项目改动导致本仓库构建失效.
-# 升级 vendor 必须通过 upgrade-check 工作流验证后更新此字段.
+# 统一层职责:
+#   1. 准备平台工具链 (NDK/OHOS SDK/系统依赖)
+#   2. 调用内嵌的构建脚本 (内部自下载依赖、打补丁、编译)
+#   3. 收集产物并按统一命名归档
 
 schema: 1
 
 defaults:
   checksum_algorithm: sha256
-  build_dir: build
   artifact_dir: artifacts
-  cache_key_prefix: libmpv
+  build_root: scripts/build
 
 platforms:
   android:
-    description: Android (armeabi-v7a / arm64-v8a / x86_64)
-    vendor: vendors/libmpv-android-video-build
-    vendor_repo: archive-user/libmpv-android-video-build
-    vendor_ref: 434d1011f62c1d5e0cdd38d14de3452ec06c4005
+    description: Android (armeabi-v7a / arm64-v8a / x86 / x86_64)
+    build_root: scripts/build/android
     runner: ubuntu-latest
-    build_script: buildscripts/build.sh
-    bundle_script: buildscripts/bundle_{flavor}.sh
-    env:
-      ANDROID_NDK_VERSION: 27.2.12479018
-    cache:
-      paths:
-        - vendors/libmpv-android-video-build/buildscripts/deps
-        - ~/.gradle/caches
+    toolchain:
+      java_version: "17"
+      ndk_version: 27.2.12479018
+      apt: [unzip, zip, wget, curl, ninja-build, meson, pkg-config, nasm, yasm]
+    build_script: "bash bundle_{flavor}.sh"
+    entry_dir: ""
     outputs:
-      - path: buildscripts/outputs
-        pattern: "*.aar"
+      - path: .
+        pattern: "*.jar"
         format: aar
     mediakit_package: media_kit_libs_android_{variant}
+    note: bundle_*.sh 内部自下载依赖并用 NDK 编译所有 ABI, 产出 jar (含 .so)
 
   darwin:
     description: macOS / iOS / iOS Simulator
-    vendor: vendors/libmpv-darwin-build
-    vendor_repo: archive-user/libmpv-darwin-build
-    vendor_ref: 1da74d6e1f1397768ebce4ab50cd3617fdd0f22c
+    build_root: scripts/build/darwin
     runner: macos-latest
-    build_system: nix
-    build_script: nix build -v .#mk-out-archive-{format}-{os}-{arch}-{variant}-{flavor}
-    env:
-      NIX_INSTALL_URL: https://nixos.org/nix/install
-    cache:
-      paths:
-        - /nix/store
+    toolchain:
+      nix: true
+      version_file: nix/utils/default/version.nix
+    build_script: "nix build -v .#mk-out-archive-{format}-{os}-{arch}-{variant}-{flavor}"
     outputs:
-      - path: result
+      - path: result/build
         pattern: "libmpv-*.tar.gz"
         format: libs
-      - path: result
-        pattern: "libmpv-xcframeworks-*.tar.gz"
-        format: xcframeworks
     mediakit_package: media_kit_libs_{os}_{variant}
-    note: Nix 全量产物较多, CI 必须按 target 裁剪
+    note: 需先写 version.nix, 按 target 裁剪
 
   linux:
-    description: Linux (x86_64 / aarch64)
-    vendor: vendors/libmpv-linux-build
-    vendor_repo: archive-user/libmpv-linux-build
-    vendor_ref: bca9faf34e941d898076354bc17a3cb755cb47d7
+    description: Linux (x86_64)
+    build_root: scripts/build/linux
     runner: ubuntu-latest
-    build_script: build.sh
-    env:
-      DEPS_FROM_SYSTEM: false
-    cache:
-      paths:
-        - vendors/libmpv-linux-build/dep
+    toolchain:
+      apt: [clang, cmake, ninja-build, pkg-config, libgtk-3-dev, python3-pip, git, wget, curl, unzip, nasm, yasm, ragel, gperf]
+    build_script: "bash build"
+    entry_dir: external
     outputs:
-      - path: dist
-        pattern: "libmpv-*.tar.gz"
+      - path: external/mpv/build
+        pattern: "libmpv*.so*"
         format: shared
     mediakit_package: media_kit_libs_linux
-    note: 现有项目处于 Developing 状态, 本仓库提供统一构建入口
+    note: external/build 为实际入口 (工作目录 external/), 脚本自下载并编译依赖
 
   windows:
     description: Windows (x86_64 / aarch64)
-    vendor: vendors/mpv-winbuild
-    vendor_repo: archive-user/mpv-winbuild
-    vendor_ref: d92b52ab86b0970638f5952d759acae812ce34e8
+    build_root: scripts/build/windows
     runner: ubuntu-latest
-    container: ghcr.io/archlinux/archlinux:base-devel
-    build_script: build.sh
-    workflow_reference: .github/workflows/mpv.yml
-    cache:
-      paths:
-        - ~/.cache/ccache
-        - vendors/mpv-winbuild/toolchain
+    toolchain:
+      container: ghcr.io/archlinux/archlinux:base-devel
+    build_script: "bash build.sh -t all-64 -c clang -s true"
     outputs:
-      - path: output
+      - path: release
         pattern: "mpv-dev-*.7z"
         format: dll
     mediakit_package: media_kit_libs_windows_{variant}
+    note: 基于 mpv-winbuild-cmake, 需 ArchLinux 容器 + toolchain
 
   ohos:
     description: OpenHarmony (arm64, API 15+)
-    vendor: vendors/libmpv-ohos-build
-    vendor_repo: archive-user/libmpv-ohos-build
-    vendor_ref: daae58f4a3afdc2f233e61830c63d03c64f2ed17
+    build_root: scripts/build/ohos
     runner: ubuntu-latest
-    build_script: bundle.sh
-    env:
-      OHOS_NDK_HOME: /sdk/linux
-    cache:
-      paths:
-        - vendors/libmpv-ohos-build/download/sdk
+    toolchain:
+      apt: [git, curl, make, python3, pkg-config, gperf, meson, ninja-build, unzip, zip]
+      sdk_auto_download: true
+    build_script: "bash bundle.sh"
     outputs:
-      - path: vendors/libmpv-ohos-build/libmpv/arm64-build
+      - path: libmpv/arm64-build
         pattern: "libmpv_aarch64.zip"
         format: shared
     mediakit_package: null
-    note: media-kit 当前无 ohos libs 包; 产物供后续接入
+    note: bundle.sh 内部 download.sh 自动下载 OHOS SDK, 再 patch + build + zip

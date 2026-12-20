@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """统一构建调度入口.
 
-从 platforms.yaml 读取平台配置, 在锁定的 vendor 目录中执行构建命令,
-并把产物复制到一个统一位置供 package.py 归档.
+从 platforms.yaml 读取平台配置, 在本项目内嵌的 scripts/build/<platform>/
+目录中执行构建命令 (脚本自包含: 自己下载依赖、打补丁、编译), 并把产物收集
+到统一目录. 不依赖任何外部项目.
 
 用法:
-  python scripts/build.py --platform android --flavor default --arch arm64-v8a
+  python scripts/build.py --platform android --flavor default
   python scripts/build.py --platform darwin --flavor full --os macos --arch universal --format libs
   python scripts/build.py --platform ohos --dry-run
 """
@@ -43,12 +44,13 @@ def _resolve_script(template: str, args: argparse.Namespace) -> str:
         raise ConfigError(f"构建脚本模板包含未知占位符: {exc}") from exc
 
 
-def _collect_outputs(vendor_dir: Path, outputs: list[dict[str, Any]], staging: Path) -> list[Path]:
+def _collect_outputs(build_root: Path, outputs: list[dict[str, Any]], staging: Path) -> list[Path]:
     collected: list[Path] = []
     for spec in outputs or []:
-        base = vendor_dir / spec.get("path", "")
+        base = build_root / spec.get("path", "")
         pattern = spec.get("pattern", "*")
         if not base.exists():
+            print(f"警告: 产物路径不存在: {base}", file=sys.stderr)
             continue
         for item in base.glob(pattern):
             if item.is_file():
@@ -66,7 +68,7 @@ def main() -> int:
     parser.add_argument("--arch", default="auto")
     parser.add_argument("--os", help="目标系统 (darwin 平台需要)")
     parser.add_argument("--format", help="产物格式 (darwin 平台需要)")
-    parser.add_argument("--vendor-dir", help="覆盖 vendor 目录 (默认按 platforms.yaml)")
+    parser.add_argument("--vendor-dir", help="覆盖构建目录 (兼容旧参数, 默认按 platforms.yaml)")
     parser.add_argument("--staging-dir", default=str(ROOT / ".build-staging"))
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
@@ -77,32 +79,41 @@ def main() -> int:
         if not cfg:
             raise ConfigError(f"未知平台: {args.platform}")
 
-        vendor_dir = Path(args.vendor_dir).resolve() if args.vendor_dir else (ROOT / cfg["vendor"]).resolve()
-        if not vendor_dir.exists():
-            raise ConfigError(f"vendor 目录不存在: {vendor_dir}\n请先 checkout {cfg.get('vendor_repo')} @ {cfg.get('vendor_ref')}")
+        build_root = Path(args.vendor_dir).resolve() if args.vendor_dir else (ROOT / cfg["build_root"]).resolve()
+        if not build_root.exists():
+            raise ConfigError(f"内嵌构建目录不存在: {build_root}")
 
         command = _resolve_script(cfg.get("build_script", ""), args)
         env = os.environ.copy()
         for key, value in (cfg.get("env") or {}).items():
             env[key] = str(value)
 
+        # git checkout 不保留可执行位, 用 bash 显式调用 .sh 避免 Permission denied
+        if command.strip().endswith(".sh") and not command.strip().startswith(("bash ", "sh ")):
+            command = f"bash {command}"
+
+        work_dir = build_root / cfg.get("entry_dir", "")
+        if not work_dir.exists():
+            work_dir = build_root
+
         print(json.dumps({
             "platform": args.platform,
-            "vendor": str(vendor_dir),
+            "build_root": str(build_root),
+            "working_dir": str(work_dir),
             "command": command,
-            "env_keys": sorted((cfg.get("env") or {}).keys()),
+            "env": cfg.get("env") or {},
         }, ensure_ascii=False, indent=2), file=sys.stderr)
 
         if args.dry_run:
             return 0
 
-        result = subprocess.run(command, shell=True, cwd=vendor_dir, env=env)
+        result = subprocess.run(command, shell=True, cwd=work_dir, env=env)
         if result.returncode != 0:
             raise ConfigError(f"构建命令失败 (exit {result.returncode}): {command}")
 
         staging = Path(args.staging_dir).resolve()
         staging.mkdir(parents=True, exist_ok=True)
-        files = _collect_outputs(vendor_dir, cfg.get("outputs") or [], staging)
+        files = _collect_outputs(build_root, cfg.get("outputs") or [], staging)
         print(json.dumps({"staging": str(staging), "artifacts": [str(f) for f in files]}, ensure_ascii=False, indent=2))
         return 0
     except ConfigError as exc:

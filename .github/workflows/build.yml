@@ -55,20 +55,14 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
-      vendor_repo: ${{ steps.cfg.outputs.vendor_repo }}
-      vendor_ref: ${{ steps.cfg.outputs.vendor_ref }}
-      runner: ${{ steps.cfg.outputs.runner }}
       output_format: ${{ steps.cfg.outputs.output_format }}
-      digest: ${{ steps.digest.outputs.value }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
       - name: Validate manifest
         run: python scripts/configlib.py validate
-
       - name: Read platform configuration
         id: cfg
         env:
@@ -81,98 +75,242 @@ jobs:
           cfg = load_platforms()['platforms'][os.environ['PLATFORM']]
           outputs = cfg.get('outputs') or []
           with open(os.environ['GITHUB_OUTPUT'], 'a') as fh:
-              for key in ('vendor_repo', 'vendor_ref', 'runner'):
-                  fh.write(f"{key}={cfg.get(key, '')}\n")
               fh.write(f"output_format={outputs[0].get('format', 'libs') if outputs else 'libs'}\n")
           PY
 
-      - name: Compute dependency digest
-        id: digest
-        run: echo "value=$(python scripts/configlib.py digest)" >> "$GITHUB_OUTPUT"
-
-  build:
+  # ------------------------------------------------------------------
+  # Android: NDK + Java, 内嵌 bundle 脚本
+  # ------------------------------------------------------------------
+  build-android:
     needs: prepare
-    runs-on: ${{ needs.prepare.outputs.runner }}
+    if: inputs.platform == 'android'
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Checkout vendor project at pinned commit
-        uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
-          repository: ${{ needs.prepare.outputs.vendor_repo }}
-          ref: ${{ needs.prepare.outputs.vendor_ref }}
-          path: vendor
-          fetch-depth: 1
-
-      - name: Cache dependencies
-        uses: actions/cache@v4
+          distribution: zulu
+          java-version: '17'
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unzip zip wget curl ninja-build meson pkg-config nasm yasm
+      - name: Setup Android NDK
+        id: ndk
+        uses: nttld/setup-ndk@v1
         with:
-          path: cache
-          key: libmpv-${{ inputs.platform }}-${{ inputs.flavor }}-${{ needs.prepare.outputs.digest }}-${{ needs.prepare.outputs.vendor_ref }}
-
-      - name: Fetch and verify dependencies
-        run: python scripts/fetch.py --platform ${{ inputs.platform }} --flavor ${{ inputs.flavor }}
-
-      - name: Apply patches
-        shell: bash
-        run: |
-          deps=$(python scripts/configlib.py deps --platform "${{ inputs.platform }}" --flavor "${{ inputs.flavor }}" \
-            | python -c "import json,sys; print(' '.join(d['name'] for d in json.load(sys.stdin)))")
-          for dep in $deps; do
-            if [ -d "cache/sources/$dep/.git" ]; then
-              python scripts/apply_patches.py --target "cache/sources/$dep" --dep "$dep" --platform "${{ inputs.platform }}"
-            fi
-          done
-
-      - name: Install Nix (darwin only)
-        if: inputs.platform == 'darwin'
-        run: |
-          sh <(curl -L https://nixos.org/nix/install) --daemon
-          echo "NIX_PATH=nixpkgs=channel:nixpkgs-unstable" >> "$GITHUB_ENV"
-
+          ndk-version: r27c
+          add-to-path: true
+      - name: Make scripts executable
+        run: chmod +x scripts/build/android/*.sh scripts/build/android/scripts/*.sh scripts/build/android/gradlew
       - name: Build
-        shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
         run: |
-          target_os="${{ inputs.target_os }}"
-          [ "$target_os" = "auto" ] && target_os="${{ inputs.platform }}"
           python scripts/build.py \
-            --platform "${{ inputs.platform }}" \
+            --platform android \
             --variant "${{ inputs.variant }}" \
-            --flavor "${{ inputs.flavor }}" \
-            --arch "${{ inputs.arch }}" \
-            --os "$target_os" \
-            --format "${{ needs.prepare.outputs.output_format }}" \
-            --vendor-dir vendor
-
-      - name: Package with unified naming
-        shell: bash
+            --flavor "${{ inputs.flavor }}"
+      - name: Package
         run: |
-          target_os="${{ inputs.target_os }}"
-          [ "$target_os" = "auto" ] && target_os="${{ inputs.platform }}"
-          if [ -z "$(ls -A .build-staging 2>/dev/null)" ]; then
-            echo "::warning::没有收集到构建产物, 请检查 platforms.yaml 的 outputs 配置"
-          fi
           python scripts/package.py \
-            --format "${{ needs.prepare.outputs.output_format }}" \
-            --os "$target_os" \
-            --arch "${{ inputs.arch }}" \
-            --variant "${{ inputs.variant }}" \
-            --flavor "${{ inputs.flavor }}" \
-            --version "${{ inputs.version }}" \
-            --input .build-staging
-
+            --format aar --os android --arch "${{ inputs.arch }}" \
+            --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
+            --version "${{ inputs.version }}" --input .build-staging
       - uses: actions/upload-artifact@v4
         with:
-          name: libmpv-${{ inputs.platform }}-${{ inputs.variant }}-${{ inputs.flavor }}
+          name: libmpv-android-${{ inputs.variant }}-${{ inputs.flavor }}
           path: artifacts/*
           if-no-files-found: warn
 
+  # ------------------------------------------------------------------
+  # Linux: 系统工具链, 内嵌 external/build
+  # ------------------------------------------------------------------
+  build-linux:
+    needs: prepare
+    if: inputs.platform == 'linux'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
+            python3-pip git wget curl unzip nasm yasm ragel gperf
+      - name: Make scripts executable
+        run: chmod +x scripts/build/linux/external/scripts/* scripts/build/linux/external/build
+      - name: Build
+        run: |
+          python scripts/build.py \
+            --platform linux \
+            --variant "${{ inputs.variant }}" \
+            --flavor "${{ inputs.flavor }}"
+      - name: Package
+        run: |
+          python scripts/package.py \
+            --format shared --os linux --arch "${{ inputs.arch }}" \
+            --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
+            --version "${{ inputs.version }}" --input .build-staging
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-linux-${{ inputs.variant }}-${{ inputs.flavor }}
+          path: artifacts/*
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
+  # OHOS: SDK 自动下载, 内嵌 bundle.sh
+  # ------------------------------------------------------------------
+  build-ohos:
+    needs: prepare
+    if: inputs.platform == 'ohos'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl make python3 pkg-config gperf meson ninja-build unzip zip
+      - name: Make scripts executable
+        run: chmod +x scripts/build/ohos/*.sh scripts/build/ohos/scripts/*.sh scripts/build/ohos/download/*.sh
+      - name: Build
+        run: |
+          python scripts/build.py \
+            --platform ohos \
+            --variant "${{ inputs.variant }}" \
+            --flavor "${{ inputs.flavor }}"
+      - name: Package
+        run: |
+          python scripts/package.py \
+            --format shared --os ohos --arch "${{ inputs.arch }}" \
+            --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
+            --version "${{ inputs.version }}" --input .build-staging
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-ohos-${{ inputs.variant }}-${{ inputs.flavor }}
+          path: artifacts/*
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
+  # Windows: ArchLinux 容器, 内嵌 build.sh + mpv-winbuild-cmake toolchain
+  # ------------------------------------------------------------------
+  build-windows:
+    needs: prepare
+    if: inputs.platform == 'windows'
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/archlinux/archlinux:base-devel
+    steps:
+      - name: Install dependencies
+        run: |
+          pacman-key --init
+          pacman-key --populate archlinux
+          pacman -Syu --noconfirm
+          pacman -S --noconfirm --needed git ninja cmake meson clang lld libc++ \
+            unzip ragel yasm nasm gperf curl wget ccache python-pip 7zip python
+          python -m pip install --break-system-packages pyyaml
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Checkout mpv-winbuild-cmake toolchain (upstream)
+        uses: actions/checkout@v4
+        with:
+          repository: shinchiro/mpv-winbuild-cmake
+          path: scripts/build/windows/mpv-winbuild-cmake
+          fetch-depth: 1
+      - name: Prepare
+        working-directory: scripts/build/windows
+        run: |
+          git config --global --add safe.directory '*'
+          chmod +x build.sh
+          sed -i '/ccache_conf.in/d' mpv-winbuild-cmake/CMakeLists.txt || true
+          sed -i '/ccache/d' mpv-winbuild-cmake/exec.in || true
+      - name: Build
+        working-directory: scripts/build/windows
+        run: bash build.sh -t all-64 -c clang -s true
+      - name: Collect artifacts
+        run: |
+          mkdir -p .build-staging
+          find scripts/build/windows/release -name 'mpv-dev-*.7z' -exec cp {} .build-staging/ \; 2>/dev/null || true
+          ls -la .build-staging
+      - name: Package
+        run: |
+          python scripts/package.py \
+            --format dll --os windows --arch "${{ inputs.arch }}" \
+            --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
+            --version "${{ inputs.version }}" --input .build-staging
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-windows-${{ inputs.variant }}-${{ inputs.flavor }}
+          path: artifacts/*
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
+  # Darwin: Nix flake, 内嵌
+  # ------------------------------------------------------------------
+  build-darwin:
+    needs: prepare
+    if: inputs.platform == 'darwin'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install Nix
+        run: sh <(curl -L https://nixos.org/nix/install)
+      - name: Write version
+        working-directory: scripts/build/darwin
+        run: echo "\"${{ inputs.version }}\"" > nix/utils/default/version.nix
+      - name: Build
+        working-directory: scripts/build/darwin
+        env:
+          NIX_CONFIG: "experimental-features = nix-command flakes"
+        run: |
+          target_os="${{ inputs.target_os }}"
+          [ "$target_os" = "auto" ] && target_os="macos"
+          nix build -v ".#mk-out-archive-libs-${target_os}-${{ inputs.arch }}-${{ inputs.variant }}-${{ inputs.flavor }}"
+      - name: Collect artifacts
+        run: |
+          mkdir -p .build-staging
+          cp scripts/build/darwin/result/build/libmpv-*.tar.gz .build-staging/ 2>/dev/null || true
+          ls -la .build-staging
+      - name: Package
+        run: |
+          target_os="${{ inputs.target_os }}"
+          [ "$target_os" = "auto" ] && target_os="macos"
+          python scripts/package.py \
+            --format libs --os "$target_os" --arch "${{ inputs.arch }}" \
+            --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
+            --version "${{ inputs.version }}" --input .build-staging
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-darwin-${{ inputs.variant }}-${{ inputs.flavor }}
+          path: artifacts/*
+          if-no-files-found: warn
+
+  # ------------------------------------------------------------------
+  # Release
+  # ------------------------------------------------------------------
+  release:
+    needs: [build-android, build-linux, build-ohos, build-windows, build-darwin]
+    if: inputs.publish_release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts-all
       - name: Publish release
-        if: inputs.publish_release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ inputs.version }}
-          files: artifacts/*
+          files: artifacts-all/**/*

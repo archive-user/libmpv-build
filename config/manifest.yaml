@@ -35,7 +35,7 @@ dependencies:
       android:
         ref: 6a981983120a7008d206bfd754837749ab8ea128
       darwin:
-        ref: v0.36.0
+        ref: f4210f84906c3b00a65fba198c8127b6757b9350
         archive_sha256: 29abc44f8ebee013bb2f9fe14d80b30db19b534c679056e4851ceadf5a5e8bf6
         archive_url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.36.0.tar.gz
       ohos:
@@ -46,7 +46,7 @@ dependencies:
         ref: ec87451370bfe19ad36976bc27658cce1648828d
         note: 原 master 分支, 已由 upgrade-check 锁定到 commit
       linux:
-        ref: v0.36.0
+        ref: f4210f84906c3b00a65fba198c8127b6757b9350
     used_by: [android, darwin, linux, windows, ohos]
 
   ffmpeg:
@@ -59,17 +59,17 @@ dependencies:
         ref: f46e514491172d15bd74b4abb1814cd2f05a763e
         tag: n7.1.3
       darwin:
-        ref: n6.0
+        ref: ea3d24bbe3c58b171e55fe2151fc7ffaca3ab3d2
         archive_sha256: 57be87c22d9b49c112b6d24bc67d42508660e6b718b3db89c44e47e289137082
         archive_url: https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz
       ohos:
-        ref: n8.0
+        ref: 140fd653aed8cad774f991ba083e2d01e86420c7
         tag: n8.0
       windows:
-        ref: n7.1
+        ref: b08d7969c550a804a59511c7b83f2dd8cc0499b8
         note: 由 toolchain workflow 管理
       linux:
-        ref: n7.1.3
+        ref: f46e514491172d15bd74b4abb1814cd2f05a763e
     used_by: [android, darwin, linux, windows, ohos]
 
   libass:
@@ -82,14 +82,14 @@ dependencies:
         ref: e8ad72accd3a84268275a9385beb701c9284e5b3
         tag: 0.17.1
       darwin:
-        ref: 0.17.1
+        ref: e8ad72accd3a84268275a9385beb701c9284e5b3
         archive_sha256: f0da0bbfba476c16ae3e1cfd862256d30915911f7abaa1b16ce62ee653192784
       ohos:
-        ref: 0.17.4
+        ref: bbb3c7f1570a4a021e52683f3fbdf74fe492ae84
       linux:
-        ref: 0.17.1
+        ref: e8ad72accd3a84268275a9385beb701c9284e5b3
       windows:
-        ref: 0.17.1
+        ref: e8ad72accd3a84268275a9385beb701c9284e5b3
     used_by: [android, darwin, linux, windows, ohos]
 
   mbedtls:
@@ -102,14 +102,14 @@ dependencies:
         ref: 1873d3bfc2da771672bd8e7e8f41f57e0af77f33
         tag: v3.4.0
       darwin:
-        ref: v3.4.1
+        ref: 72718dd87e087215ce9155a826ee5a66cfbe9631
         archive_sha256: a420fcf7103e54e775c383e3751729b8fb2dcd087f6165befd13f28315f754f5
       ohos:
-        ref: 3.6.4
+        ref: c765c831e5c2a0971410692f92f7a81d6ec65ec2
       linux:
-        ref: v3.4.1
+        ref: 72718dd87e087215ce9155a826ee5a66cfbe9631
       windows:
-        ref: v3.4.1
+        ref: 72718dd87e087215ce9155a826ee5a66cfbe9631
     used_by: [android, darwin, linux, windows, ohos]
 
   dav1d:
@@ -122,15 +122,15 @@ dependencies:
         ref: 676a864a11af2c0522e1f992e770589543894686
         tag: 1.2.0
       darwin:
-        ref: 1.2.1
+        ref: 8a6f054ef1e0f7886bc6e53e6be97c427154fe85
         archive_sha256: a4003623cdc0109dec3aac8435520aa3fb12c4d69454fa227f2658cdb6dab5fa
         archive_url: https://code.videolan.org/videolan/dav1d/-/archive/1.2.1/dav1d-1.2.1.tar.bz2
       ohos:
-        ref: 1.5.1
+        ref: 42b2b24fb8819f1ed3643aa9cf2a62f03868e3aa
       linux:
-        ref: 1.2.1
+        ref: 8a6f054ef1e0f7886bc6e53e6be97c427154fe85
       windows:
-        ref: 1.4.0
+        ref: bb645893f374ab694b10a79f1205a728e010f2c9
     used_by: [android, darwin, linux, windows, ohos]
 
   libxml2:
@@ -143,14 +143,14 @@ dependencies:
         ref: f507d167f1755b7eaea09fb1a44d29aab828b6d1
         tag: v2.10.3
       darwin:
-        ref: v2.11.5
+        ref: 2b998a4ffbdfea04fc6a620721abc690a15743af
         archive_sha256: 3727b078c360ec69fa869de14bd6f75d7ee8d36987b071e6928d4720a28df3a6
       ohos:
-        ref: v2.15.1
+        ref: b7fa62cbe8ef0df5869e000d5b690bdedd07f33e
       linux:
-        ref: v2.11.5
+        ref: 2b998a4ffbdfea04fc6a620721abc690a15743af
       windows:
-        ref: v2.13.0
+        ref: cdd2575f7fbab1d8162600f4048bc37503c80e28
     used_by: [android, darwin, linux, windows, ohos]
 
   fribidi:
@@ -163,14 +163,14 @@ dependencies:
         ref: 6428d8469e536bcbb6e12c7b79ba6659371c435a
         tag: v1.0.12
       darwin:
-        ref: v1.0.13
+        ref: b54871c339dabb7434718da3fed2fa63320997e5
         archive_sha256: 7fa16c80c81bd622f7b198d31356da139cc318a63fc7761217af4130903f54a2
       ohos:
-        ref: v1.0.16
+        ref: 68162babff4f39c4e2dc164a5e825af93bda9983
       linux:
-        ref: v1.0.13
+        ref: b54871c339dabb7434718da3fed2fa63320997e5
       windows:
-        ref: v1.0.13
+        ref: b54871c339dabb7434718da3fed2fa63320997e5
     used_by: [android, darwin, linux, windows, ohos]
 
   freetype:
@@ -183,14 +183,14 @@ dependencies:
         ref: de8b92dd7ec634e9e2b25ef534c54a3537555c11
         tag: VER-2-13-0
       darwin:
-        ref: 2.13.2
+        ref: 920c5502cc3ddda88f6c7d85ee834ac611bb11cc
         archive_sha256: 12991c4e55c506dd7f9b765933e62fd2be2e06d421505d7950a132e4f1bb484d
       ohos:
-        ref: VER-2-13-3
+        ref: 42608f77f20749dd6ddc9e0536788eaad70ea4b5
       linux:
-        ref: 2.13.2
+        ref: 920c5502cc3ddda88f6c7d85ee834ac611bb11cc
       windows:
-        ref: 2.13.2
+        ref: 920c5502cc3ddda88f6c7d85ee834ac611bb11cc
     used_by: [android, darwin, linux, windows, ohos]
 
   harfbuzz:
@@ -203,14 +203,14 @@ dependencies:
         ref: a321c4fee56b15247c10f9aa3db7e7ccb3b8173b
         tag: 7.2.0
       darwin:
-        ref: 8.1.1
+        ref: 1d665c2b521512cdd56964138fc601debd1f1177
         archive_sha256: b16e6bc0fc7e6a218583f40c7d201771f2e3072f85ef6e9217b36c1dc6b2aa25
       ohos:
-        ref: 11.4.5
+        ref: 22f77d48abc35c1e053d02f1ada0d8f1ce1b8423
       linux:
-        ref: 8.1.1
+        ref: 1d665c2b521512cdd56964138fc601debd1f1177
       windows:
-        ref: 8.1.1
+        ref: 1d665c2b521512cdd56964138fc601debd1f1177
     used_by: [android, darwin, linux, windows, ohos]
 
   libplacebo:
@@ -222,13 +222,13 @@ dependencies:
       android:
         ref: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
       ohos:
-        ref: v7.351.0
+        ref: 3188549fba13bbdf3a5a98de2a38c2e71f04e21e
       linux:
-        ref: v7.351.0
+        ref: 3188549fba13bbdf3a5a98de2a38c2e71f04e21e
       windows:
-        ref: v7.351.0
+        ref: 3188549fba13bbdf3a5a98de2a38c2e71f04e21e
       darwin:
-        ref: v7.351.0
+        ref: 3188549fba13bbdf3a5a98de2a38c2e71f04e21e
         note: Nix 环境下由 nixpkgs 提供
     used_by: [android, darwin, linux, windows, ohos]
 
@@ -239,7 +239,7 @@ dependencies:
     url: https://github.com/google/shaderc.git
     platforms:
       ohos:
-        ref: v2025.4
+        ref: 73743588fe9c39f2f1c780a087d94afac691a189
       android:
         ref: ndk-builtin
         kind: system
@@ -266,7 +266,7 @@ dependencies:
         ref: 5176347635785e53ee5cee92328f76fda766ecc6
         tag: lcms2.17
       ohos:
-        ref: lcms2.17
+        ref: 5176347635785e53ee5cee92328f76fda766ecc6
       darwin:
         ref: system
         kind: system
@@ -334,12 +334,12 @@ dependencies:
         ref: d6eb9696aa72473c1a11d34d928d35a3acc0c9a9
         tag: v1.13.0
       darwin:
-        ref: v1.13.0
+        ref: d6eb9696aa72473c1a11d34d928d35a3acc0c9a9
         archive_sha256: 4f872ad2709d17b848b3588231495e432c42b9263731b9121fa210a3c5a893ff
       linux:
-        ref: v1.13.0
+        ref: d6eb9696aa72473c1a11d34d928d35a3acc0c9a9
       windows:
-        ref: v1.13.0
+        ref: d6eb9696aa72473c1a11d34d928d35a3acc0c9a9
     used_by: [android, darwin, linux, windows]
 
   libogg:
@@ -466,11 +466,11 @@ dependencies:
     url: https://github.com/quietvoid/dovi_tool.git
     platforms:
       ohos:
-        ref: 2.3.1
+        ref: b25558062e4a56973482ec70133bd7b891320e48
       linux:
-        ref: 2.3.1
+        ref: b25558062e4a56973482ec70133bd7b891320e48
       windows:
-        ref: 2.3.1
+        ref: b25558062e4a56973482ec70133bd7b891320e48
       darwin:
         ref: system
         kind: system

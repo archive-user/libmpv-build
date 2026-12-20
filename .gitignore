@@ -1,0 +1,24 @@
+# 构建产物与缓存 (不入库)
+cache/
+.build-staging/
+artifacts/
+result
+__pycache__/
+*.pyc
+
+# 内嵌构建脚本运行时生成的依赖源码/产物
+scripts/build/*/deps/
+scripts/build/*/prefix/
+scripts/build/*/temp/
+scripts/build/*/libmpv/arm64-build/
+scripts/build/*/result/
+scripts/build/*/release/
+scripts/build/*/build/
+scripts/build/*/mpv-winbuild-cmake/
+scripts/build/android/*.jar
+scripts/build/windows/*.7z
+scripts/build/ohos/*.zip
+
+# 一次性诊断报告
+probe-report.json
+probe-errors.txt
