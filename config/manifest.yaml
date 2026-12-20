@@ -39,9 +39,12 @@ dependencies:
         archive_sha256: 29abc44f8ebee013bb2f9fe14d80b30db19b534c679056e4851ceadf5a5e8bf6
         archive_url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.36.0.tar.gz
       ohos:
-        ref: a4b301450c9a8c11f712d7fd958ac30cade28770
+        ref: 9d8dc55248d7fa325a891c7f52520d6bb2ac92d8
         url: https://github.com/ErBWs/mpv.git
-        note: 原 feat-ohos-support 分支, 已由 upgrade-check 锁定到 commit
+        note: >-
+          固定到原项目 (2026-06-02 快照) 验证过的提交; 2026-06-26 起的
+          feat-ohos-support 提交依赖上游 FFmpeg 没有的 OHOS API
+          (AVOHCodecFrameDescriptor / output_mode / native_window_owned)
       windows:
         ref: ec87451370bfe19ad36976bc27658cce1648828d
         note: 原 master 分支, 已由 upgrade-check 锁定到 commit

@@ -28,4 +28,10 @@ V_FFMPEG=n8.0
 V_LIBASS=0.17.4
 V_LIBPLACEBO=v7.351.0
 V_LUA=5.2.4
-V_MPV=feat-ohos-support
+# mpv 固定到原项目 (2026-06-02 快照) 验证过的提交, 不能直接用 feat-ohos-support 分支头:
+# 2026-06-26 起的提交 (a19d8c2 "feat: support hwdec" 等) 依赖 FFmpeg 的
+# AVOHCodecFrameDescriptor / AVOHCodecDeviceContext.output_mode / native_window_owned
+# 以及 AV_OHCODEC_OUTPUT_MODE_SURFACE, 而上游 FFmpeg (master / release-8.0 / release-8.1)
+# 的 libavutil/hwcontext_oh.h 只有 native_window 一个成员, 这些 API 只存在于私有分支,
+# 直接拉分支头会报 "unknown type name 'AVOHCodecFrameDescriptor'".
+V_MPV=9d8dc55248d7fa325a891c7f52520d6bb2ac92d8

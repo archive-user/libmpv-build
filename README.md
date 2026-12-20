@@ -103,6 +103,13 @@ libmpv-{format}_{version}_{os}-{arch}-{variant}-{flavor}.{ext}
   `Meson version is 0.61.2 but project requires >=1.3.0`）。因此 Android / Linux /
   OHOS 三个 job 一律用 `pip install --upgrade meson`（与各原项目
   `pip3 install meson` 的做法一致），**不要**再从 apt 安装 meson。
+- **OHOS 的 mpv 固定在 `9d8dc55`**：mpv 的 `feat-ohos-support` 分支在 2026-06-26 之后
+  （`a19d8c2 feat: support hwdec` 起）依赖 FFmpeg 的 `AVOHCodecFrameDescriptor` /
+  `AVOHCodecDeviceContext.output_mode` / `native_window_owned` 与
+  `AV_OHCODEC_OUTPUT_MODE_SURFACE`，而上游 FFmpeg（master / release-8.0 / release-8.1）的
+  `libavutil/hwcontext_oh.h` 只有 `native_window` 一个成员，这些 API 只存在于私有分支。
+  因此 OHOS 固定到原项目快照（2026-06-02）验证过的提交，见
+  `scripts/build/ohos/download/deps-version.sh`。
 - `libmpv-linux-build` 上游处于 Developing 状态，内嵌的 `external/build`
   是其实际入口，构建能力取决于该脚本完整度。
 - Windows 构建使用上游 `shinchiro/mpv-winbuild-cmake` 作为交叉编译工具链

@@ -132,7 +132,19 @@ fi
 # mpv
 if [ ! -d mpv ]; then
   echo "Downloading mpv..."
-  git -c advice.detachedHead=false clone -q --depth 1 -b $V_MPV https://github.com/ErBWs/mpv.git mpv > /dev/null
+  if echo "$V_MPV" | grep -Eq '^[0-9a-f]{40}$'; then
+    # V_MPV 固定为具体 commit 时不能用 clone -b, 改为 init + fetch 该 commit
+    mkdir mpv
+    git -C mpv init -q
+    git -C mpv remote add origin https://github.com/ErBWs/mpv.git
+    # 优先按 SHA 直接 fetch; 若服务端不允许 unadvertised object, 回退到拉分支再 checkout
+    if ! git -C mpv fetch -q --depth 1 origin "$V_MPV"; then
+      git -C mpv fetch -q --depth 50 origin feat-ohos-support
+    fi
+    git -c advice.detachedHead=false -C mpv checkout -q "$V_MPV"
+  else
+    git -c advice.detachedHead=false clone -q --depth 1 -b $V_MPV https://github.com/ErBWs/mpv.git mpv > /dev/null
+  fi
 else
   echo "mpv already exists, skipping."
 fi
