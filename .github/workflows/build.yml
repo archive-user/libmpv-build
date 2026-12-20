@@ -136,6 +136,11 @@ jobs:
             --format aar --os android --arch "${{ inputs.arch }}" --platform android \
             --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
             --version "${{ inputs.version }}" --input .build-staging
+          # 原项目 libmpv-android-video-build 的 Release 上传的是 buildscripts/*.jar
+          # ({flavor}-{abi}.jar, 每 ABI 一个), media-kit 的 build.gradle 按此文件名下载.
+          # 保留原始 jar 名一起放进 artifacts/, release job 会统一上传.
+          cp scripts/build/android/buildscripts/*.jar artifacts/ 2>/dev/null || true
+          ls -la artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-android-${{ inputs.variant }}-${{ inputs.flavor }}
@@ -218,6 +223,11 @@ jobs:
             --format shared --os linux --arch "${{ inputs.arch }}" --platform linux \
             --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
             --version "${{ inputs.version }}" --input .build-staging
+          # 原项目 libmpv-linux-build 的 Release/产物名: libmpv_x86_64.zip (libmpv.so.2)
+          # + libmpv_x86_64_header.zip (mpv/ 头文件目录)
+          (cd .build-staging && zip -q ../artifacts/libmpv_x86_64.zip libmpv.so.2)
+          (cd .build-staging && zip -qr ../artifacts/libmpv_x86_64_header.zip include/mpv)
+          ls -la artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-linux-${{ inputs.variant }}-${{ inputs.flavor }}
@@ -257,6 +267,9 @@ jobs:
             --format shared --os ohos --arch "${{ inputs.arch }}" --platform ohos \
             --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
             --version "${{ inputs.version }}" --input .build-staging
+          # 原项目 libmpv-ohos-build 的 bundle.sh 产出 libmpv_aarch64.zip, Release 上传它
+          find .build-staging -name 'libmpv_aarch64.zip' -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -la artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-ohos-${{ inputs.variant }}-${{ inputs.flavor }}
@@ -345,6 +358,9 @@ jobs:
             --format dll --os windows --arch "${{ inputs.arch }}" --platform windows \
             --variant "${{ inputs.variant }}" --flavor "${{ inputs.flavor }}" \
             --version "${{ inputs.version }}" --input .build-staging
+          # 原项目 mpv-winbuild / media-kit 消费的是 mpv-dev-x86_64-*.7z, 保留原名一起上传
+          find .build-staging -name 'mpv-dev-*.7z' -exec cp {} artifacts/ \; 2>/dev/null || true
+          ls -la artifacts/
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-windows-${{ inputs.variant }}-${{ inputs.flavor }}
