@@ -103,6 +103,9 @@ libmpv-{format}_{version}_{os}-{arch}-{variant}-{flavor}.{ext}
   `Meson version is 0.61.2 but project requires >=1.3.0`）。因此 Android / Linux /
   OHOS 三个 job 一律用 `pip install --upgrade meson`（与各原项目
   `pip3 install meson` 的做法一致），**不要**再从 apt 安装 meson。
+- **Linux 需 `libbsd-dev`**：`use-sndio-master` 拉到的 sndio master 在 Linux 上
+  `configure` 硬编码 `libbsd=yes`（不做探测），编译必然 `#include <bsd/bsd.h>`，
+  因此 apt 列表必须包含 `libbsd-dev`（原项目列表里漏了这项）。
 - **OHOS 的 mpv 固定在 `9d8dc55`**：mpv 的 `feat-ohos-support` 分支在 2026-06-26 之后
   （`a19d8c2 feat: support hwdec` 起）依赖 FFmpeg 的 `AVOHCodecFrameDescriptor` /
   `AVOHCodecDeviceContext.output_mode` / `native_window_owned` 与

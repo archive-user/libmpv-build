@@ -171,7 +171,8 @@ jobs:
             libxv-dev libxvidcore-dev linux-libc-dev nasm ninja-build pkg-config python3 \
             python3-pip python3-docutils wayland-protocols x11proto-core-dev zlib1g-dev \
             libfdk-aac-dev libtheora-dev libwebp-dev unixodbc-dev libpq-dev libxxhash-dev \
-            libaom-dev clang cmake git wget curl unzip yasm ragel gperf
+            libaom-dev clang cmake git wget curl unzip yasm ragel gperf libbsd-dev
+          # sndio 的 configure 在 Linux 上硬编码 libbsd=yes, 必须有 bsd/bsd.h (libbsd-dev)
           # meson 必须 >= 1.3.0 (libplacebo/mpv 要求), apt 版本过旧, 用 pip 安装新版
           # (参考原项目 libmpv-linux-build 的 build.yaml: pip3 install meson)
           python -m pip install --upgrade meson
