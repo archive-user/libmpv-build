@@ -70,8 +70,18 @@ def main() -> int:
     dest = out_dir / name
 
     if src.is_dir():
-        shutil.make_archive(str(dest.with_suffix("")), "gztar", src)
-        dest = Path(str(dest.with_suffix("")) + ".tar.gz")
+        # name 已含正确扩展名; 按扩展名选择归档格式, 不做二次后缀拼接
+        if name.endswith(".tar.gz"):
+            base = str(dest)[:-len(".tar.gz")]
+            shutil.make_archive(base, "gztar", src)
+            dest = Path(base + ".tar.gz")
+        else:
+            # .aar / .7z 等: 先打成 zip, 再重命名为目标扩展名
+            base = str(dest.with_suffix(""))
+            shutil.make_archive(base, "zip", src)
+            zip_path = Path(base + ".zip")
+            if zip_path != dest:
+                zip_path.rename(dest)
     else:
         shutil.copy2(src, dest)
 

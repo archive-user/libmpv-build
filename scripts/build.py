@@ -30,13 +30,30 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 
-def _resolve_script(template: str, args: argparse.Namespace) -> str:
+def normalize(platform: str, key: str, value: str) -> str:
+    """把全局输入值规范化为各平台脚本实际接受的值."""
+    if key == "flavor":
+        # Android 脚本文件名用 encoders-gpl (带连字符)
+        if platform == "android" and value == "encodersgpl":
+            return "encoders-gpl"
+        # Linux/Windows 不支持 encodersgpl/lgpl, 降级到 full/default
+        if platform in ("linux", "windows") and value not in ("default", "full"):
+            return "full"
+        if platform == "ohos" and value != "default":
+            return "default"
+    if key == "arch" and value == "auto":
+        return {"darwin": "universal", "android": "arm64", "linux": "x86_64",
+                "windows": "x86_64", "ohos": "arm64"}.get(platform, "auto")
+    return value
+
+
+def _resolve_script(template: str, args: argparse.Namespace, platform: str) -> str:
     values = {
         "format": args.format or "libs",
-        "os": args.os or args.platform,
-        "arch": args.arch or "auto",
+        "os": normalize(platform, "os", args.os or args.platform),
+        "arch": normalize(platform, "arch", args.arch or "auto"),
         "variant": args.variant,
-        "flavor": args.flavor,
+        "flavor": normalize(platform, "flavor", args.flavor),
     }
     try:
         return template.format(**values)
@@ -83,7 +100,7 @@ def main() -> int:
         if not build_root.exists():
             raise ConfigError(f"内嵌构建目录不存在: {build_root}")
 
-        command = _resolve_script(cfg.get("build_script", ""), args)
+        command = _resolve_script(cfg.get("build_script", ""), args, args.platform)
         env = os.environ.copy()
         for key, value in (cfg.get("env") or {}).items():
             env[key] = str(value)

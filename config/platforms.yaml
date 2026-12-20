@@ -26,9 +26,9 @@ platforms:
       ndk_version: 27.2.12479018
       apt: [unzip, zip, wget, curl, ninja-build, meson, pkg-config, nasm, yasm]
     build_script: "bash bundle_{flavor}.sh"
-    entry_dir: ""
+    entry_dir: buildscripts
     outputs:
-      - path: .
+      - path: buildscripts
         pattern: "*.jar"
         format: aar
     mediakit_package: media_kit_libs_android_{variant}

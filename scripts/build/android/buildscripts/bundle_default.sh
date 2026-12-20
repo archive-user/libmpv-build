@@ -1,22 +1,19 @@
 # --------------------------------------------------
-set -euxo pipefail
+set -e
 
-export ENCODERS_GPL=1
-
-if [ -d deps ]; then
+if [ -d "deps" ]; then
   sudo rm -r deps
 fi
-if [ -d prefix ]; then
+if [ -d "prefix" ]; then
   sudo rm -r prefix
 fi
 
 ./download.sh
-./patch-encoders-gpl.sh
+./patch.sh
 
 # --------------------------------------------------
 
-rm scripts/ffmpeg.sh
-cp flavors/encoders-gpl.sh scripts/ffmpeg.sh
+cp -f flavors/default.sh scripts/ffmpeg.sh
 
 # --------------------------------------------------
 
@@ -50,10 +47,23 @@ cp prefix/x86_64/usr/local/lib/*.so temp/lib/x86_64/
 
 cd temp
 
-zip -r ../encoders-gpl-arm64-v8a.jar lib/arm64-v8a
-zip -r ../encoders-gpl-armeabi-v7a.jar lib/armeabi-v7a
-zip -r ../encoders-gpl-x86.jar lib/x86
-zip -r ../encoders-gpl-x86_64.jar lib/x86_64
+FIXED_TIME="2025-01-01 00:00:00"
+
+find "lib" -type d -exec touch -d "$FIXED_TIME" {} +
+find "lib/arm64-v8a" -type f -name "*.so" -exec touch -d "$FIXED_TIME" {} +
+find "lib/armeabi-v7a" -type f -name "*.so" -exec touch -d "$FIXED_TIME" {} +
+find "lib/x86" -type f -name "*.so" -exec touch -d "$FIXED_TIME" {} +
+find "lib/x86_64" -type f -name "*.so" -exec touch -d "$FIXED_TIME" {} +
+
+md5sum lib/arm64-v8a/*.so
+md5sum lib/armeabi-v7a/*.so
+md5sum lib/x86/*.so
+md5sum lib/x86_64/*.so
+
+find lib/arm64-v8a -type f | sort | zip -r -X ../default-arm64-v8a.jar -@
+find lib/armeabi-v7a -type f | sort | zip -r -X ../default-armeabi-v7a.jar -@
+find lib/x86 -type f | sort | zip -r -X ../default-x86.jar -@
+find lib/x86_64 -type f | sort | zip -r -X ../default-x86_64.jar -@
 
 cd ../
 
