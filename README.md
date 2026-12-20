@@ -121,4 +121,6 @@ libmpv-{format}_{version}_{os}-{arch}-{variant}-{flavor}.{ext}
   验证过的方法：把 `macos-15` runner 预装的 `Xcode_16.1.0.app` 用 `cp -a` +
   sqlite 注册进 Nix store（`xcode.nix` 的 `outputHash` 与注册 hash 一致）。
   这样产出全静态自包含库，适合 media-kit 分发。
+- CI 的 `target_os=auto` 对 darwin 会一次构建三个目标（macOS / iOS /
+  iOSSimulator），分别打包；显式指定某个系统时只构建该目标。
 - media-kit 当前没有 ohos libs 包，OHOS 产物需后续接入。

@@ -10,7 +10,7 @@ on:
         type: choice
         options: [android, darwin, linux, windows, ohos]
       target_os:
-        description: 目标系统 (darwin 用 macos/ios/iossimulator, 其余选 auto)
+        description: 目标系统 (darwin 选 auto 时一次构建 macos/ios/iossimulator, 其余平台选 auto)
         required: false
         default: auto
         type: choice
@@ -380,53 +380,80 @@ jobs:
       - name: Write version
         working-directory: scripts/build/darwin
         run: echo "\"${{ inputs.version }}\"" > nix/utils/default/version.nix
-      - name: Resolve target
-        id: target
+      - name: Resolve targets
+        id: targets
         run: |
-          # flake 里可用的 (format, os, arch) 组合见 nix/utils/targets/*.nix:
+          # target_os=auto 时一次构建 macos / ios / iossimulator 三个目标;
+          # 显式指定某个系统时仍只构建该目标 (行为不变).
+          # 可用的 (format, os, arch) 组合见 nix/utils/targets/*.nix:
           #   libs:         ios+arm64, iossimulator+{arm64,amd64,universal}, macos+{arm64,amd64,universal}
           #   xcframeworks: ios+universal, macos+universal
-          # 原项目直接 `nix build -v` (构建默认包), 这里按输入选具体属性,
-          # 因此必须先归一化到上面存在的组合, 否则会报 "does not provide attribute".
-          target_os="${{ inputs.target_os }}"
-          [ "$target_os" = "auto" ] && target_os="macos"
+          if [ "${{ inputs.target_os }}" = "auto" ]; then
+            target_oses="macos ios iossimulator"
+          else
+            target_oses="${{ inputs.target_os }}"
+          fi
           arch="${{ inputs.arch }}"
           case "$arch" in arm64|amd64|universal) ;; *) arch="universal" ;; esac
           flavor="${{ inputs.flavor }}"
           case "$flavor" in default|full|encodersgpl) ;; *) flavor="default" ;; esac
-          format="libs"
-          if [ "$target_os" = "ios" ]; then
-            if [ "$arch" = "universal" ]; then
-              # ios 没有 universal 的 libs, 只有 xcframeworks
-              format="xcframeworks"
-            else
-              arch="arm64"
-            fi
-          fi
-          variant="${{ inputs.variant }}"
-          echo "Darwin target: ${format}-${target_os}-${arch}-${variant}-${flavor}"
           {
-            echo "os=${target_os}"
+            echo "oses=${target_oses}"
             echo "arch=${arch}"
             echo "flavor=${flavor}"
-            echo "format=${format}"
-            echo "attr=mk-out-archive-${format}-${target_os}-${arch}-${variant}-${flavor}"
           } >> "$GITHUB_OUTPUT"
       - name: Build
         working-directory: scripts/build/darwin
-        run: nix build -v ".#${{ steps.target.outputs.attr }}"
+        run: |
+          variant="${{ inputs.variant }}"
+          flavor="${{ steps.targets.outputs.flavor }}"
+          base_arch="${{ steps.targets.outputs.arch }}"
+          : > "$GITHUB_WORKSPACE/darwin-targets.txt"
+          for target_os in ${{ steps.targets.outputs.oses }}; do
+            format="libs"
+            arch="$base_arch"
+            if [ "$target_os" = "ios" ]; then
+              if [ "$arch" = "universal" ]; then
+                # ios 没有 universal 的 libs, 只有 xcframeworks
+                format="xcframeworks"
+              else
+                arch="arm64"
+              fi
+            fi
+            attr="mk-out-archive-${format}-${target_os}-${arch}-${variant}-${flavor}"
+            echo "=== Building ${attr} ==="
+            nix build -v ".#${attr}" -o "result-${target_os}"
+            echo "${format} ${target_os} ${arch}" >> "$GITHUB_WORKSPACE/darwin-targets.txt"
+          done
+          cat "$GITHUB_WORKSPACE/darwin-targets.txt"
       - name: Collect artifacts
         run: |
           mkdir -p .build-staging
-          cp scripts/build/darwin/result/build/libmpv-*.tar.gz .build-staging/ 2>/dev/null || true
+          cp scripts/build/darwin/result-*/build/libmpv-*.tar.gz .build-staging/ 2>/dev/null || true
           ls -la .build-staging
       - name: Package
         run: |
-          python scripts/package.py \
-            --format "${{ steps.target.outputs.format }}" --os "${{ steps.target.outputs.os }}" \
-            --arch "${{ steps.target.outputs.arch }}" --platform darwin \
-            --variant "${{ inputs.variant }}" --flavor "${{ steps.target.outputs.flavor }}" \
-            --version "${{ inputs.version }}" --input .build-staging
+          variant="${{ inputs.variant }}"
+          flavor="${{ steps.targets.outputs.flavor }}"
+          version="${{ inputs.version }}"
+          while read -r format os arch; do
+            [ -z "$format" ] && continue
+            pattern=".build-staging/libmpv-${format}_*_${os}-${arch}-${variant}-${flavor}.tar.gz"
+            found=0
+            for file in $pattern; do
+              [ -f "$file" ] || continue
+              found=1
+              echo "Packaging $file"
+              python scripts/package.py \
+                --format "$format" --os "$os" --arch "$arch" --platform darwin \
+                --variant "$variant" --flavor "$flavor" \
+                --version "$version" --input "$file"
+            done
+            if [ "$found" -eq 0 ]; then
+              echo "未找到产物: $pattern"
+              exit 1
+            fi
+          done < darwin-targets.txt
       - uses: actions/upload-artifact@v4
         with:
           name: libmpv-darwin-${{ inputs.variant }}-${{ inputs.flavor }}
