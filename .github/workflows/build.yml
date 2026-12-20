@@ -325,22 +325,23 @@ jobs:
           sed -i '/ccache_conf.in/d' mpv-winbuild-cmake/CMakeLists.txt || true
           sed -i '/ccache/d' mpv-winbuild-cmake/exec.in || true
           # 与原项目 mpv.yml 一致: 用时间戳 + run_id 做缓存 key 后缀,
-          # 使"源码缓存/工具链缓存"可跨 run 命中 restore-keys 的最新一条.
+          # 使"工具链缓存"可跨 run 命中 restore-keys 的最新一条.
           echo "cache_suffix=$(date +%Y-%m-%d)-${{ github.run_id }}-${{ github.run_attempt }}" >> $GITHUB_ENV
       - name: Restore toolchain cache
         # build64 含 llvm/clang 源码+构建产物+install 工具链; 这是最大的耗时来源.
         # key 带 cache_suffix, restore-keys 用前缀匹配最近一次缓存.
+        #
+        # 注意: 刻意不缓存 src_packages. build.sh 每次都 `cmake --fresh` 重建 build tree,
+        # ExternalProject 的 patch stamp 随之失效, 会对 src_packages 里的源码重跑
+        # `git am --3way packages/spirv-cross-*.patch`. 而 src_packages 一旦被缓存,
+        # 存进去的是"已打过补丁且 git 对象不完整"的源码, 重跑 patch 必然报
+        # "sha1 information is lacking or useless (CMakeLists.txt) / could not build fake ancestor"
+        # (日志中 spirv-cross 即如此). 让源码每次干净 clone 才能稳定通过 patch.
         uses: actions/cache/restore@v4
         with:
           path: scripts/build/windows/mpv-winbuild-cmake/build64
           key: winbuild-toolchain-64-${{ env.cache_suffix }}
           restore-keys: winbuild-toolchain-64-
-      - name: Restore source cache
-        uses: actions/cache/restore@v4
-        with:
-          path: scripts/build/windows/mpv-winbuild-cmake/src_packages
-          key: winbuild-src-${{ runner.os }}-${{ env.cache_suffix }}
-          restore-keys: winbuild-src-${{ runner.os }}-
       - name: Restore clang sysroot cache
         uses: actions/cache/restore@v4
         with:
@@ -370,12 +371,7 @@ jobs:
         with:
           path: scripts/build/windows/mpv-winbuild-cmake/build64
           key: winbuild-toolchain-64-${{ env.cache_suffix }}
-      - name: Save source cache
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: scripts/build/windows/mpv-winbuild-cmake/src_packages
-          key: winbuild-src-${{ runner.os }}-${{ env.cache_suffix }}
+      # 刻意不保存 src_packages: 见上方 Restore toolchain cache 的说明.
       - name: Save clang sysroot cache
         if: success()
         uses: actions/cache/save@v4
