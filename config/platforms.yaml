@@ -35,21 +35,22 @@ platforms:
     note: bundle_*.sh 内部自下载依赖并用 NDK 编译所有 ABI, 产出 jar (含 .so)
 
   darwin:
-    description: macOS (Homebrew + 官方 meson, 绕开 Nix/Xcode 下载)
+    description: macOS / iOS / iOS Simulator (Nix, 全静态自包含)
     build_root: scripts/build/darwin
-    runner: macos-latest
+    runner: macos-15
     toolchain:
-      homebrew: true
-      packages: [ffmpeg, libass, lua, libplacebo, dav1d, fribidi, freetype, harfbuzz, uchardet, meson, ninja, pkg-config]
-    build_script: "bash build-homebrew.sh"
-    env:
-      MPV_VERSION: v0.40.0
+      nix: true
+      xcode_app: /Applications/Xcode_16.1.0.app
+      xcode_nix_store: /nix/store/v92p4w6nxhyhq6lv0maq5cbb59mbxw5b-Xcode.app
+      xcode_hash_hex: sha256:d63c91255c8e98603b7f1470067c5225ab673850eed35449f5a0105c936e581c
+      version_file: nix/utils/default/version.nix
+    build_script: "nix build -v .#mk-out-archive-{format}-{os}-{arch}-{variant}-{flavor}"
     outputs:
-      - path: out
-        pattern: "libmpv*.dylib*"
+      - path: result/build
+        pattern: "libmpv-*.tar.gz"
         format: libs
-    mediakit_package: media_kit_libs_macos_{variant}
-    note: 用系统 Xcode + Homebrew 依赖编译; libmpv.dylib 动态依赖 Homebrew 库, 分发需携带 deps-dist/
+    mediakit_package: media_kit_libs_{os}_{variant}
+    note: 复用原项目验证过的方案: 把 runner 预装的 Xcode_16.1.0.app 注册进 Nix store (xcode.nix 的 outputHash 一致)
 
   linux:
     description: Linux (x86_64)

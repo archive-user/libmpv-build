@@ -42,7 +42,7 @@ def normalize(platform: str, key: str, value: str) -> str:
         if platform == "ohos" and value != "default":
             return "default"
     if key == "arch" and value == "auto":
-        return {"darwin": "arm64", "android": "arm64", "linux": "x86_64",
+        return {"darwin": "universal", "android": "arm64", "linux": "x86_64",
                 "windows": "x86_64", "ohos": "arm64"}.get(platform, "auto")
     return value
 

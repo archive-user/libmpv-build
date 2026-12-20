@@ -84,7 +84,7 @@ jobs:
   build-android:
     needs: prepare
     if: inputs.platform == 'android'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -98,13 +98,20 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y unzip zip wget curl ninja-build meson pkg-config nasm yasm
-          python -m pip install jsonschema
+          python -m pip install jsonschema jinja2
       - name: Setup Android NDK
         id: ndk
         uses: nttld/setup-ndk@v1
         with:
           ndk-version: r27c
           add-to-path: true
+      # 参考原项目 build.yaml: 把 runner 的 ANDROID_HOME 软链到脚本期望的 sdk/android-sdk-linux
+      - name: Symlink SDK
+        working-directory: scripts/build/android/buildscripts
+        run: |
+          mkdir -p sdk
+          ln -sfn "${ANDROID_HOME}" ./sdk/android-sdk-linux
+          sudo chmod -R 755 .
       - name: Make scripts executable
         run: chmod +x scripts/build/android/buildscripts/*.sh scripts/build/android/buildscripts/scripts/*.sh scripts/build/android/buildscripts/include/*.sh scripts/build/android/gradlew
       - name: Build
@@ -133,7 +140,7 @@ jobs:
   build-linux:
     needs: prepare
     if: inputs.platform == 'linux'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -145,7 +152,7 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
             python3-pip git wget curl unzip nasm yasm ragel gperf libbsd-dev \
             libasound2-dev autoconf automake libtool libx11-dev libxext-dev meson \
-            xutils-dev xorg-macros
+            xutils-dev
       - name: Make scripts executable
         run: chmod +x scripts/build/linux/external/scripts/* scripts/build/linux/external/* 2>/dev/null || true
       - name: Fetch source trees (skip self-update)
@@ -224,8 +231,15 @@ jobs:
           pacman-key --populate archlinux
           pacman -Syu --noconfirm
           pacman -S --noconfirm --needed git ninja cmake meson clang lld libc++ \
-            unzip ragel yasm nasm gperf curl wget ccache python-pip 7zip python
+            unzip ragel yasm nasm gperf curl wget ccache python-pip 7zip python \
+            shaderc rst2pdf lib32-gcc-libs lib32-glib2 python-cairo mimalloc
           python -m pip install --break-system-packages pyyaml
+          # 参考原项目 mpv.yml: git 身份, 否则 spirv-cross 的 git am/commit 会失败
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config --global pull.rebase true
+          git config --global rebase.autoStash true
+          git config --global fetch.prune true
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
@@ -235,7 +249,7 @@ jobs:
         with:
           repository: shinchiro/mpv-winbuild-cmake
           path: scripts/build/windows/mpv-winbuild-cmake
-          fetch-depth: 1
+          fetch-depth: 0
       - name: Prepare
         working-directory: scripts/build/windows
         run: |
@@ -243,9 +257,29 @@ jobs:
           chmod +x build.sh
           sed -i '/ccache_conf.in/d' mpv-winbuild-cmake/CMakeLists.txt || true
           sed -i '/ccache/d' mpv-winbuild-cmake/exec.in || true
+      - name: Restore source cache
+        uses: actions/cache/restore@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/src_packages
+          key: winbuild-src-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: winbuild-src-${{ runner.os }}-
+      - name: Apply patches
+        working-directory: scripts/build/windows/mpv-winbuild-cmake
+        run: |
+          # 参考原项目 mpv.yml: 构建前 git am 应用本项目的补丁
+          for patch in ../patch/*.patch; do
+            [ -f "$patch" ] || continue
+            git am --3way "$patch" || git am --abort || true
+          done
       - name: Build
         working-directory: scripts/build/windows/mpv-winbuild-cmake
-        run: bash ../build.sh -t all-64 -c clang -s true
+        run: bash ../build.sh -t 64 -c clang -s true
+      - name: Save source cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/src_packages
+          key: winbuild-src-${{ runner.os }}-${{ github.run_id }}
       - name: Collect artifacts
         run: |
           mkdir -p .build-staging
@@ -269,44 +303,60 @@ jobs:
   build-darwin:
     needs: prepare
     if: inputs.platform == 'darwin'
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - name: Install Homebrew dependencies
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@v14
+        with:
+          extra-conf: |
+            sandbox = true
+            sandbox-fallback = false
+      - name: Verify Xcode
+        run: /Applications/Xcode_16.1.0.app/Contents/Developer/usr/bin/xcodebuild -version
+      # See scripts/build/darwin/nix/overlays/xcode.md
+      # 把 runner 预装的 Xcode 注册进 Nix store (hash 与 xcode.nix 的 outputHash 一致)
+      - name: Set up Xcode in Nix store
         run: |
-          brew install ffmpeg libass lua libplacebo dav1d fribidi freetype \
-            harfbuzz uchardet meson ninja pkg-config
+          XCODE_APP=$(realpath /Applications/Xcode_16.1.0.app)
+          NIX_STORE_PATH="/nix/store/v92p4w6nxhyhq6lv0maq5cbb59mbxw5b-Xcode.app"
+          HASH="sha256:d63c91255c8e98603b7f1470067c5225ab673850eed35449f5a0105c936e581c"
+          sudo cp -a "$XCODE_APP" "$NIX_STORE_PATH"
+          sudo sqlite3 /nix/var/nix/db/db.sqlite \
+            "INSERT INTO ValidPaths (path,hash,registrationTime) VALUES ('$NIX_STORE_PATH','$HASH',$(date +%s))"
+      - uses: DeterminateSystems/magic-nix-cache-action@v8
+      - name: Write version
+        working-directory: scripts/build/darwin
+        run: echo "\"${{ inputs.version }}\"" > nix/utils/default/version.nix
       - name: Build
         working-directory: scripts/build/darwin
-        env:
-          MPV_VERSION: v0.40.0
-          DARWIN_ARCH: ${{ inputs.arch }}
-          DARWIN_VARIANT: ${{ inputs.variant }}
-          DARWIN_FLAVOR: ${{ inputs.flavor }}
-          OUT_DIR: ${{ github.workspace }}/.build-staging
-          DEST_DIR: ${{ github.workspace }}/.build-staging-deps
         run: |
+          target_os="${{ inputs.target_os }}"
+          [ "$target_os" = "auto" ] && target_os="macos"
           arch="${{ inputs.arch }}"
-          case "$arch" in arm64|x86_64) ;; *) arch="arm64" ;; esac
+          case "$arch" in arm64|amd64|universal) ;; *) arch="universal" ;; esac
           flavor="${{ inputs.flavor }}"
           case "$flavor" in default|full|encodersgpl) ;; *) flavor="default" ;; esac
-          echo "Darwin build: arch=$arch variant=${{ inputs.variant }} flavor=$flavor"
-          DARWIN_ARCH="$arch" DARWIN_FLAVOR="$flavor" bash build-homebrew.sh
-      - name: Collect dependencies
+          echo "Darwin target: libs-${target_os}-${arch}-${{ inputs.variant }}-${flavor}"
+          nix build -v ".#mk-out-archive-libs-${target_os}-${arch}-${{ inputs.variant }}-${flavor}"
+      - name: Collect artifacts
         run: |
-          cp -a .build-staging-deps/. .build-staging/ 2>/dev/null || true
+          mkdir -p .build-staging
+          cp scripts/build/darwin/result/build/libmpv-*.tar.gz .build-staging/ 2>/dev/null || true
           ls -la .build-staging
       - name: Package
         run: |
+          target_os="${{ inputs.target_os }}"
+          [ "$target_os" = "auto" ] && target_os="macos"
           arch="${{ inputs.arch }}"
-          case "$arch" in arm64|x86_64) ;; *) arch="arm64" ;; esac
+          case "$arch" in arm64|amd64|universal) ;; *) arch="universal" ;; esac
           flavor="${{ inputs.flavor }}"
           case "$flavor" in default|full|encodersgpl) ;; *) flavor="default" ;; esac
           python scripts/package.py \
-            --format libs --os macos --arch "$arch" \
+            --format libs --os "$target_os" --arch "$arch" \
             --variant "${{ inputs.variant }}" --flavor "$flavor" \
             --version "${{ inputs.version }}" --input .build-staging
       - uses: actions/upload-artifact@v4

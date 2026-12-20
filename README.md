@@ -102,7 +102,8 @@ libmpv-{format}_{version}_{os}-{arch}-{variant}-{flavor}.{ext}
   是其实际入口，构建能力取决于该脚本完整度。
 - Windows 构建使用上游 `shinchiro/mpv-winbuild-cmake` 作为交叉编译工具链
   （相当于编译器依赖，非 archive-user 项目）。
-- darwin 使用系统 Xcode + Homebrew 依赖 + 官方 meson 构建（因 Nix 方案无法在
-  CI 自动下载 Xcode）。`libmpv.dylib` 动态依赖 Homebrew 的 ffmpeg/libass 等，
-  `deps-dist/` 会一并收集这些 dylib，分发时需携带并设置 `rpath`。
+- darwin 使用 Nix 全静态构建。因 Nix 无法自动下载 Xcode，CI 中复用了原项目
+  验证过的方法：把 `macos-15` runner 预装的 `Xcode_16.1.0.app` 用 `cp -a` +
+  sqlite 注册进 Nix store（`xcode.nix` 的 `outputHash` 与注册 hash 一致）。
+  这样产出全静态自包含库，适合 media-kit 分发。
 - media-kit 当前没有 ohos libs 包，OHOS 产物需后续接入。
