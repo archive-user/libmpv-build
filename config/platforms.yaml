@@ -35,19 +35,21 @@ platforms:
     note: bundle_*.sh 内部自下载依赖并用 NDK 编译所有 ABI, 产出 jar (含 .so)
 
   darwin:
-    description: macOS / iOS / iOS Simulator
+    description: macOS (Homebrew + 官方 meson, 绕开 Nix/Xcode 下载)
     build_root: scripts/build/darwin
     runner: macos-latest
     toolchain:
-      nix: true
-      version_file: nix/utils/default/version.nix
-    build_script: "nix build -v .#mk-out-archive-{format}-{os}-{arch}-{variant}-{flavor}"
+      homebrew: true
+      packages: [ffmpeg, libass, lua, libplacebo, dav1d, fribidi, freetype, harfbuzz, uchardet, meson, ninja, pkg-config]
+    build_script: "bash build-homebrew.sh"
+    env:
+      MPV_VERSION: v0.40.0
     outputs:
-      - path: result/build
-        pattern: "libmpv-*.tar.gz"
+      - path: out
+        pattern: "libmpv*.dylib*"
         format: libs
-    mediakit_package: media_kit_libs_{os}_{variant}
-    note: 需先写 version.nix, 按 target 裁剪
+    mediakit_package: media_kit_libs_macos_{variant}
+    note: 用系统 Xcode + Homebrew 依赖编译; libmpv.dylib 动态依赖 Homebrew 库, 分发需携带 deps-dist/
 
   linux:
     description: Linux (x86_64)
