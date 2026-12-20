@@ -438,7 +438,17 @@ jobs:
   # ------------------------------------------------------------------
   release:
     needs: [build-android, build-linux, build-ohos, build-windows, build-darwin]
-    if: inputs.publish_release
+    # GitHub 默认要求所有 needs 都成功: 手动触发只跑一个平台时, 其余 build job 是
+    # skipped, 会导致本 job 也被跳过 (即使勾选了 publish_release).
+    # 用 always() 打破默认的 success() 检查, 再自己判断: 至少有一个构建成功且没有失败/取消.
+    if: >-
+      ${{
+        always() &&
+        inputs.publish_release &&
+        contains(needs.*.result, 'success') &&
+        !contains(needs.*.result, 'failure') &&
+        !contains(needs.*.result, 'cancelled')
+      }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
