@@ -207,6 +207,11 @@ jobs:
         run: |
           ls -la .build-staging || true
           cp -a scripts/build/linux/include/. .build-staging/include/ 2>/dev/null || true
+          if [ ! -s .build-staging/libmpv.so.2 ]; then
+            echo "libmpv.so.2 缺失或为空, 拒绝打包"
+            exit 1
+          fi
+          file .build-staging/libmpv.so.2
       - name: Package
         run: |
           python scripts/package.py \
@@ -429,8 +434,14 @@ jobs:
       - name: Collect artifacts
         run: |
           mkdir -p .build-staging
-          cp scripts/build/darwin/result-*/build/libmpv-*.tar.gz .build-staging/ 2>/dev/null || true
+          # mk-out-archive 的 installPhase 是 cp -r build $out, 归档在 $out 根目录
+          # (原项目上传的也是 result/*.tar.gz), 不在 result/build/ 下
+          cp scripts/build/darwin/result-*/libmpv-*.tar.gz .build-staging/ 2>/dev/null || true
           ls -la .build-staging
+          if ! ls .build-staging/libmpv-*.tar.gz >/dev/null 2>&1; then
+            echo "未收集到任何 darwin 归档"
+            exit 1
+          fi
       - name: Package
         run: |
           variant="${{ inputs.variant }}"

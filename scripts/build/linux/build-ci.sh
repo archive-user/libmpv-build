@@ -82,7 +82,9 @@ EOF
 # --- 6. 收集产物 ------------------------------------------------------------
 mkdir -p "$STAGING_DIR"
 if [ -f mpv/build/libmpv.so.2 ]; then
-  cp -a mpv/build/libmpv.so.2 "$STAGING_DIR/"
+  # libmpv.so.2 是指向 libmpv.so.2.6.0 的符号链接; 必须解引用, 否则打包进去的是悬空链接
+  # (原项目用 zip libmpv.so.2 也会跟随链接存真实内容)
+  cp -aL mpv/build/libmpv.so.2 "$STAGING_DIR/"
 fi
 if [ -d mpv/build/include ]; then
   mkdir -p "$STAGING_DIR/include"
