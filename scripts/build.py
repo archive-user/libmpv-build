@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from configlib import ROOT, ConfigError, load_platforms
+from configlib import ROOT, ConfigError, default_arch, load_platforms
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -42,8 +42,7 @@ def normalize(platform: str, key: str, value: str) -> str:
         if platform == "ohos" and value != "default":
             return "default"
     if key == "arch" and value == "auto":
-        return {"darwin": "universal", "android": "arm64", "linux": "x86_64",
-                "windows": "x86_64", "ohos": "arm64"}.get(platform, "auto")
+        return default_arch(platform)
     return value
 
 

@@ -98,6 +98,11 @@ libmpv-{format}_{version}_{os}-{arch}-{variant}-{flavor}.{ext}
 
 ## 已知限制
 
+- **meson 必须 >= 1.3.0**：mpv / libplacebo 主线的 `meson.build` 已声明
+  `meson_version: '>=1.3.0'`，而 Ubuntu 22.04 的 apt 只有 0.61.2（直接使用会报
+  `Meson version is 0.61.2 but project requires >=1.3.0`）。因此 Android / Linux /
+  OHOS 三个 job 一律用 `pip install --upgrade meson`（与各原项目
+  `pip3 install meson` 的做法一致），**不要**再从 apt 安装 meson。
 - `libmpv-linux-build` 上游处于 Developing 状态，内嵌的 `external/build`
   是其实际入口，构建能力取决于该脚本完整度。
 - Windows 构建使用上游 `shinchiro/mpv-winbuild-cmake` 作为交叉编译工具链

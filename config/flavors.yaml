@@ -119,7 +119,7 @@ support_matrix:
     architectures: [x86_64, aarch64]
   windows:
     variants: [video]
-    flavors: [default, lgpl]
+    flavors: [default, full]
     outputs: [dll]
     architectures: [x86_64, aarch64]
   ohos:

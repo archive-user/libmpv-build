@@ -238,6 +238,23 @@ def load_platforms() -> dict[str, Any]:
     return load_yaml(CONFIG_DIR / "platforms.yaml")
 
 
+# 各平台/系统的默认架构 (workflow 的 arch 输入为 auto 时使用)
+DEFAULT_ARCH: dict[str, str] = {
+    "android": "arm64",
+    "darwin": "universal",
+    "linux": "x86_64",
+    "windows": "x86_64",
+    "ohos": "arm64",
+    "macos": "universal",
+    "ios": "arm64",
+    "iossimulator": "arm64",
+}
+
+
+def default_arch(platform: str) -> str:
+    return DEFAULT_ARCH.get(platform, "auto")
+
+
 def resolve_dependency(
     manifest: dict[str, Any], name: str, platform: str, flavor: str = "default"
 ) -> dict[str, Any] | None:
@@ -326,6 +343,109 @@ def validate_manifest(manifest: dict[str, Any]) -> tuple[list[str], list[str]]:
     return errors, warnings
 
 
+def _script_exists(build_root: Path, entry: str, token: str) -> bool:
+    """判断 build_script 里引用的 .sh 是否真实存在.
+
+    - 带模板占位符 (如 bundle_{flavor}.sh) 时按 glob 匹配;
+    - 形如 ../build.sh 的相对路径, 在 build_root / entry_dir / build_root 三处找.
+    """
+    if "{" in token:
+        pattern = re.sub(r"\{[^}]*\}", "*", token)
+        bases = [build_root] + ([build_root / entry] if entry else [])
+        return any(any(base.glob(pattern)) for base in bases)
+
+    candidates = [
+        build_root / token,
+        (build_root / entry / token) if entry else None,
+        build_root / Path(token).name,
+    ]
+    return any(c is not None and c.is_file() for c in candidates)
+
+
+def validate_platforms(platforms: dict[str, Any], root: Path = ROOT) -> tuple[list[str], list[str]]:
+    """校验 platforms.yaml 的结构, 以及其中引用的本地路径/脚本是否真实存在.
+
+    这一层校验的意义: platforms.yaml 一旦出现 YAML 语法错误或引用了不存在的
+    内嵌脚本, 只能在 CI 里以"命令找不到"的形式暴露, 排查成本高.
+    """
+    errors: list[str] = []
+    warnings: list[str] = []
+    table = platforms.get("platforms")
+    if not isinstance(table, dict) or not table:
+        errors.append("platforms.yaml: 缺少 platforms 映射")
+        return errors, warnings
+
+    for name, cfg in table.items():
+        if not isinstance(cfg, dict):
+            errors.append(f"platforms/{name}: 平台配置必须是映射")
+            continue
+        for key in ("description", "build_root", "build_script"):
+            if not cfg.get(key):
+                errors.append(f"platforms/{name}: 缺少必填项 {key}")
+        if not cfg.get("runner"):
+            warnings.append(f"platforms/{name}: 未指定 runner")
+
+        build_root = root / str(cfg.get("build_root") or "")
+        if not build_root.is_dir():
+            errors.append(f"platforms/{name}: build_root 不存在: {build_root}")
+            continue
+
+        entry = str(cfg.get("entry_dir") or "")
+        provisioned = {str(p) for p in (cfg.get("provisioned_dirs") or [])}
+        if entry and entry not in provisioned and not (build_root / entry).is_dir():
+            errors.append(f"platforms/{name}: entry_dir 不存在: {build_root / entry}")
+
+        for script in str(cfg.get("build_script") or "").split():
+            if not script.endswith(".sh"):
+                continue
+            if not _script_exists(build_root, entry, script):
+                errors.append(f"platforms/{name}: 构建脚本不存在: {script}")
+
+        toolchain = cfg.get("toolchain")
+        if toolchain is not None and not isinstance(toolchain, dict):
+            errors.append(f"platforms/{name}: toolchain 必须是映射")
+
+        outputs = cfg.get("outputs")
+        if outputs is not None:
+            if not isinstance(outputs, list):
+                errors.append(f"platforms/{name}: outputs 必须是列表")
+            else:
+                for spec in outputs:
+                    if not isinstance(spec, dict) or not spec.get("path"):
+                        errors.append(f"platforms/{name}: outputs 条目缺少 path")
+                    elif not spec.get("format"):
+                        warnings.append(f"platforms/{name}: outputs 条目缺少 format")
+
+    return errors, warnings
+
+
+def validate_flavors(
+    flavors: dict[str, Any], platforms: dict[str, Any]
+) -> tuple[list[str], list[str]]:
+    """校验 flavors.yaml, 并检查 support_matrix 与 platforms.yaml 是否一致."""
+    errors: list[str] = []
+    warnings: list[str] = []
+
+    defined = set(flavors.get("flavors", {}) or {})
+    variants = set(flavors.get("variants", {}) or {})
+    known_platforms = set((platforms.get("platforms") or {}).keys())
+
+    for platform, matrix in (flavors.get("support_matrix") or {}).items():
+        if platform not in known_platforms:
+            errors.append(f"support_matrix/{platform}: platforms.yaml 中没有该平台")
+        if not isinstance(matrix, dict):
+            errors.append(f"support_matrix/{platform}: 必须是映射")
+            continue
+        for flavor in matrix.get("flavors", []) or []:
+            if flavor not in defined:
+                errors.append(f"support_matrix/{platform}: 未定义的 flavor '{flavor}'")
+        for variant in matrix.get("variants", []) or []:
+            if variant not in variants:
+                errors.append(f"support_matrix/{platform}: 未定义的 variant '{variant}'")
+
+    return errors, warnings
+
+
 def digest(obj: Any) -> str:
     # PyYAML 会把裸日期解析为 datetime.date, default=str 保证可序列化
     payload = json.dumps(obj, sort_keys=True, ensure_ascii=False, separators=(",", ":"), default=str)
@@ -361,7 +481,13 @@ def main() -> int:
 
     try:
         if args.cmd == "validate":
+            platforms_cfg = load_platforms()
+            flavors_cfg = load_flavors()
             errors, warnings = validate_manifest(load_manifest())
+            plat_errors, plat_warnings = validate_platforms(platforms_cfg)
+            flav_errors, flav_warnings = validate_flavors(flavors_cfg, platforms_cfg)
+            errors = errors + plat_errors + flav_errors
+            warnings = warnings + plat_warnings + flav_warnings
             for warning in warnings:
                 print(f"警告: {warning}", file=sys.stderr)
             if errors:
@@ -369,7 +495,7 @@ def main() -> int:
                 for e in errors:
                     print(f"  - {e}", file=sys.stderr)
                 return 1
-            print("manifest 校验通过")
+            print("manifest / platforms / flavors 校验通过")
         elif args.cmd == "deps":
             print(json.dumps(dependencies_for(load_manifest(), args.platform, args.flavor), ensure_ascii=False, indent=2))
         elif args.cmd == "resolve":

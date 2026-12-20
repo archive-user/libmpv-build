@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-from configlib import ROOT, load_flavors, manifest_digest
+from configlib import ROOT, default_arch, load_flavors, manifest_digest
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -50,9 +50,10 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="统一产物命名与校验清单生成")
     parser.add_argument("--format", required=True, help="产物格式 (libs/aar/shared/dll/xcframeworks)")
     parser.add_argument("--os", required=True, help="目标系统 (android/ios/macos/linux/windows/ohos)")
-    parser.add_argument("--arch", required=True, help="架构 (arm64/amd64/universal/x86_64...)")
+    parser.add_argument("--arch", required=True, help="架构 (arm64/amd64/universal/x86_64...; auto 表示用平台默认)")
+    parser.add_argument("--platform", help="平台名 (android/darwin/linux/windows/ohos), 用于把 auto 解析成默认架构")
     parser.add_argument("--variant", required=True, help="variant (audio/video)")
-    parser.add_argument("--flavor", required=True, help="flavor (default/full/encodersgpl/lgpl)")
+    parser.add_argument("--flavor", required=True, help="flavor (default/full/encodersgpl)")
     parser.add_argument("--version", required=True, help="版本号 (vX.Y.Z)")
     parser.add_argument("--input", required=True, help="产物文件或目录")
     parser.add_argument("--output-dir", default=str(ROOT / "artifacts"), help="输出目录")
@@ -64,7 +65,13 @@ def main() -> int:
         return 2
 
     cfg = load_flavors()
-    name = _artifact_name(cfg, args.format, args.version, args.os, args.arch, args.variant, args.flavor)
+    arch = args.arch
+    if arch == "auto":
+        arch = default_arch(args.platform or args.os)
+        if arch == "auto":
+            print("错误: 无法解析 auto 架构, 请显式指定 --arch 或 --platform", file=sys.stderr)
+            return 2
+    name = _artifact_name(cfg, args.format, args.version, args.os, arch, args.variant, args.flavor)
     out_dir = Path(args.output_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
     dest = out_dir / name
@@ -92,7 +99,7 @@ def main() -> int:
         "size": dest.stat().st_size,
         "format": args.format,
         "os": args.os,
-        "arch": args.arch,
+        "arch": arch,
         "variant": args.variant,
         "flavor": args.flavor,
         "version": args.version,
