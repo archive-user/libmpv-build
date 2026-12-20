@@ -39,6 +39,9 @@ cat > ffmpeg_options <<'EOF'
 EOF
 
 # --- 2. mpv 选项: 只构建 libmpv, 不构建 cplayer -----------------------------
+# 注意: mpv_options 的每一行都会被 mpv-config 当作 meson 参数透传, 不能写注释.
+# manpage 对 libmpv 分发无用; 且新版 docutils 的 rst2man 不认 --output
+# (报 "ambiguous option: --output"), 故直接关掉, 避免依赖 docutils 版本.
 cat > mpv_options <<'EOF'
 -Dlibmpv=true
 -Duchardet=enabled
@@ -47,6 +50,7 @@ cat > mpv_options <<'EOF'
 -Djpeg=disabled
 -Dlibbluray=disabled
 -Dsixel=disabled
+-Dmanpage-build=disabled
 EOF
 
 # --- 3. 选择各依赖的版本 ----------------------------------------------------
