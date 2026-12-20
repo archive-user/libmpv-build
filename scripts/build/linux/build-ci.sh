@@ -42,9 +42,12 @@ EOF
 # 注意: mpv_options 的每一行都会被 mpv-config 当作 meson 参数透传, 不能写注释.
 # manpage 对 libmpv 分发无用; 且新版 docutils 的 rst2man 不认 --output
 # (报 "ambiguous option: --output"), 故直接关掉, 避免依赖 docutils 版本.
-# sndio 在 Linux 上硬编码 USE_LIBBSD, 其静态库引用 strlcpy/arc4random_buf,
-# 链接 mpv/libmpv 时需要 libbsd; 用 -l:libbsd.a 静态链接, 避免增加 libbsd.so 运行依赖.
-# (meson 数组选项按逗号拆分, 所以不能用 "-Wl,-Bstatic,-lbsd,-Wl,-Bdynamic")
+# sndio 在 Linux 上硬编码 USE_LIBBSD, 静态库引用 strlcpy/arc4random_buf;
+# libbsd.a 的 getentropy 又引用 libmd 的 SHA512*. 两者都用 -l:xxx.a 静态链接,
+# 不增加 libbsd.so/libmd.so 运行依赖.
+# 注意: -Dc_link_args 是覆盖默认值(原本含 -lstdc++), 必须把 -lstdc++ 一起写回,
+# 否则 libplacebo/libuchardet 的 C++ 符号会全部 undefined.
+# 用 Python list 字面量传值, 避免 meson 对数组选项按逗号拆分.
 cat > mpv_options <<'EOF'
 -Dlibmpv=true
 -Duchardet=enabled
@@ -54,7 +57,7 @@ cat > mpv_options <<'EOF'
 -Dlibbluray=disabled
 -Dsixel=disabled
 -Dmanpage-build=disabled
--Dc_link_args=-l:libbsd.a
+-Dc_link_args=['-lstdc++','-l:libbsd.a','-l:libmd.a']
 EOF
 
 # --- 3. 选择各依赖的版本 ----------------------------------------------------

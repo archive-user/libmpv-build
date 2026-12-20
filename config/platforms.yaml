@@ -58,7 +58,7 @@ platforms:
     build_root: scripts/build/linux
     runner: ubuntu-latest
     toolchain:
-      apt: [gcc, g++, autoconf, automake, glslang-dev, ladspa-sdk, xutils-dev, libasound2-dev, libbsd-dev]
+      apt: [gcc, g++, autoconf, automake, glslang-dev, ladspa-sdk, xutils-dev, libasound2-dev, libbsd-dev, libmd-dev]
       pip: [meson]
       vulkan: true
     build_script: "bash ../build-ci.sh"
