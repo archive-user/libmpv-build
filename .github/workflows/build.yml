@@ -105,7 +105,7 @@ jobs:
           ndk-version: r27c
           add-to-path: true
       - name: Make scripts executable
-        run: chmod +x scripts/build/android/*.sh scripts/build/android/scripts/*.sh scripts/build/android/gradlew
+        run: chmod +x scripts/build/android/*.sh scripts/build/android/scripts/*.sh scripts/build/android/include/*.sh scripts/build/android/gradlew
       - name: Build
         env:
           ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
@@ -144,7 +144,10 @@ jobs:
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
             python3-pip git wget curl unzip nasm yasm ragel gperf
       - name: Make scripts executable
-        run: chmod +x scripts/build/linux/external/scripts/* scripts/build/linux/external/build
+        run: chmod +x scripts/build/linux/external/scripts/* scripts/build/linux/external/* 2>/dev/null || true
+      - name: Fetch source trees (skip self-update)
+        working-directory: scripts/build/linux/external
+        run: sh update --skip-selfupdate
       - name: Build
         run: |
           python scripts/build.py \
@@ -235,12 +238,12 @@ jobs:
           sed -i '/ccache_conf.in/d' mpv-winbuild-cmake/CMakeLists.txt || true
           sed -i '/ccache/d' mpv-winbuild-cmake/exec.in || true
       - name: Build
-        working-directory: scripts/build/windows
-        run: bash build.sh -t all-64 -c clang -s true
+        working-directory: scripts/build/windows/mpv-winbuild-cmake
+        run: bash ../build.sh -t all-64 -c clang -s true
       - name: Collect artifacts
         run: |
           mkdir -p .build-staging
-          find scripts/build/windows/release -name 'mpv-dev-*.7z' -exec cp {} .build-staging/ \; 2>/dev/null || true
+          find scripts/build/windows/mpv-winbuild-cmake/release -name 'mpv-dev-*.7z' -exec cp {} .build-staging/ \; 2>/dev/null || true
           ls -la .build-staging
       - name: Package
         run: |
@@ -267,7 +270,10 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install Nix
-        run: sh <(curl -L https://nixos.org/nix/install)
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
       - name: Write version
         working-directory: scripts/build/darwin
         run: echo "\"${{ inputs.version }}\"" > nix/utils/default/version.nix

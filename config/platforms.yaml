@@ -70,10 +70,11 @@ platforms:
     runner: ubuntu-latest
     toolchain:
       container: ghcr.io/archlinux/archlinux:base-devel
-    build_script: "bash build.sh -t all-64 -c clang -s true"
+    build_script: "bash ../build.sh -t all-64 -c clang -s true"
+    entry_dir: mpv-winbuild-cmake
     outputs:
-      - path: release
-        pattern: "mpv-dev-*.7z"
+      - path: mpv-winbuild-cmake/release
+        pattern: "*.7z"
         format: dll
     mediakit_package: media_kit_libs_windows_{variant}
     note: 基于 mpv-winbuild-cmake, 需 ArchLinux 容器 + toolchain

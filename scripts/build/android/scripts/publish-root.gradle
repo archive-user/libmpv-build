@@ -1,0 +1,3 @@
+// Root publishing configuration stub.
+// The original upstream project referenced this file but did not ship it.
+// Kept as a no-op so Gradle configuration succeeds for local AAR builds.
