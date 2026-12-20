@@ -1,0 +1,39 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate manifest policy
+        run: python scripts/configlib.py validate
+
+      - name: Check all platform configs parse
+        run: |
+          for p in android darwin linux windows ohos; do
+            python scripts/configlib.py deps --platform "$p" --flavor default > /dev/null
+            python scripts/configlib.py matrix --platform "$p" > /dev/null
+            python scripts/fetch.py --platform "$p" --dry-run > /dev/null
+          done
+
+      - name: Syntax check scripts
+        run: python -m py_compile scripts/*.py
+
+      - name: Verify artifact naming
+        run: |
+          python scripts/package.py --format libs --os linux --arch x86_64 \
+            --variant video --flavor default --version v0.0.0 \
+            --input README.md --output-dir /tmp/libmpv-validate
+          test -f /tmp/libmpv-validate/libmpv-libs_v0.0.0_linux-x86_64-video-default.tar.gz

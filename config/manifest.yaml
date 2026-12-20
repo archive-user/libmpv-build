@@ -1,0 +1,510 @@
+# 统一依赖清单 / Single source of truth for all libmpv dependencies
+#
+# 设计原则:
+#   1. 每个依赖按平台锁定到不可变引用 (commit SHA 或带 sha256 的 tag)
+#   2. 下游构建脚本必须按本文件拉取, 不得使用 floating branch / latest
+#   3. 升级必须通过 upgrade-check 工作流验证后修改本文件 (见 .github/workflows/upgrade-check.yml)
+#   4. 数据来源: 现有 5 个构建项目的 depinfo.sh / deps-version.sh / packages.lock.nix / workflows
+#
+# 字段说明:
+#   kind: git | archive | sdk | system
+#   url:  git 仓库或归档下载地址
+#   ref:  git commit SHA / tag / 归档文件名
+#   sha256: 归档校验和 (git 类型使用 commit SHA 作为 ref, 无需 sha256)
+#   license: 用于 flavor 的许可边界判定
+#   used_by: 使用该依赖的平台列表
+#   note: 特殊说明
+
+schema: 1
+name: libmpv-build unified manifest
+updated: 2026-12-20
+
+policy:
+  immutable_ref_required: true
+  checksum_required: true
+  allow_floating_ref: false
+  on_checksum_mismatch: fail
+
+dependencies:
+  mpv:
+    description: mpv 核心库
+    license: LGPL-2.1-or-later (gpl=false)
+    kind: git
+    url: https://github.com/mpv-player/mpv.git
+    platforms:
+      android:
+        ref: 6a981983120a7008d206bfd754837749ab8ea128
+      darwin:
+        ref: v0.36.0
+        archive_sha256: 29abc44f8ebee013bb2f9fe14d80b30db19b534c679056e4851ceadf5a5e8bf6
+        archive_url: https://github.com/mpv-player/mpv/archive/refs/tags/v0.36.0.tar.gz
+      ohos:
+        ref: a4b301450c9a8c11f712d7fd958ac30cade28770
+        url: https://github.com/ErBWs/mpv.git
+        note: 原 feat-ohos-support 分支, 已由 upgrade-check 锁定到 commit
+      windows:
+        ref: ec87451370bfe19ad36976bc27658cce1648828d
+        note: 原 master 分支, 已由 upgrade-check 锁定到 commit
+      linux:
+        ref: v0.36.0
+    used_by: [android, darwin, linux, windows, ohos]
+
+  ffmpeg:
+    description: FFmpeg 解码/编码核心
+    license: LGPL-2.1-or-later (default/full) / GPL-2.1-or-later (encodersgpl)
+    kind: git
+    url: https://github.com/FFmpeg/FFmpeg.git
+    platforms:
+      android:
+        ref: f46e514491172d15bd74b4abb1814cd2f05a763e
+        tag: n7.1.3
+      darwin:
+        ref: n6.0
+        archive_sha256: 57be87c22d9b49c112b6d24bc67d42508660e6b718b3db89c44e47e289137082
+        archive_url: https://ffmpeg.org/releases/ffmpeg-6.0.tar.xz
+      ohos:
+        ref: n8.0
+        tag: n8.0
+      windows:
+        ref: n7.1
+        note: 由 toolchain workflow 管理
+      linux:
+        ref: n7.1.3
+    used_by: [android, darwin, linux, windows, ohos]
+
+  libass:
+    description: 字幕渲染
+    license: ISC
+    kind: git
+    url: https://github.com/libass/libass.git
+    platforms:
+      android:
+        ref: e8ad72accd3a84268275a9385beb701c9284e5b3
+        tag: 0.17.1
+      darwin:
+        ref: 0.17.1
+        archive_sha256: f0da0bbfba476c16ae3e1cfd862256d30915911f7abaa1b16ce62ee653192784
+      ohos:
+        ref: 0.17.4
+      linux:
+        ref: 0.17.1
+      windows:
+        ref: 0.17.1
+    used_by: [android, darwin, linux, windows, ohos]
+
+  mbedtls:
+    description: TLS (替代 OpenSSL, 许可更宽松)
+    license: Apache-2.0
+    kind: git
+    url: https://github.com/Mbed-TLS/mbedtls.git
+    platforms:
+      android:
+        ref: 1873d3bfc2da771672bd8e7e8f41f57e0af77f33
+        tag: v3.4.0
+      darwin:
+        ref: v3.4.1
+        archive_sha256: a420fcf7103e54e775c383e3751729b8fb2dcd087f6165befd13f28315f754f5
+      ohos:
+        ref: 3.6.4
+      linux:
+        ref: v3.4.1
+      windows:
+        ref: v3.4.1
+    used_by: [android, darwin, linux, windows, ohos]
+
+  dav1d:
+    description: AV1 解码
+    license: BSD-2-Clause
+    kind: git
+    url: https://code.videolan.org/videolan/dav1d.git
+    platforms:
+      android:
+        ref: 676a864a11af2c0522e1f992e770589543894686
+        tag: 1.2.0
+      darwin:
+        ref: 1.2.1
+        archive_sha256: a4003623cdc0109dec3aac8435520aa3fb12c4d69454fa227f2658cdb6dab5fa
+        archive_url: https://code.videolan.org/videolan/dav1d/-/archive/1.2.1/dav1d-1.2.1.tar.bz2
+      ohos:
+        ref: 1.5.1
+      linux:
+        ref: 1.2.1
+      windows:
+        ref: 1.4.0
+    used_by: [android, darwin, linux, windows, ohos]
+
+  libxml2:
+    description: XML 解析 (FFmpeg DASH 协议)
+    license: MIT
+    kind: git
+    url: https://github.com/GNOME/libxml2.git
+    platforms:
+      android:
+        ref: f507d167f1755b7eaea09fb1a44d29aab828b6d1
+        tag: v2.10.3
+      darwin:
+        ref: v2.11.5
+        archive_sha256: 3727b078c360ec69fa869de14bd6f75d7ee8d36987b071e6928d4720a28df3a6
+      ohos:
+        ref: v2.15.1
+      linux:
+        ref: v2.11.5
+      windows:
+        ref: v2.13.0
+    used_by: [android, darwin, linux, windows, ohos]
+
+  fribidi:
+    description: 双向文字排版
+    license: LGPL-2.1-or-later
+    kind: git
+    url: https://github.com/fribidi/fribidi.git
+    platforms:
+      android:
+        ref: 6428d8469e536bcbb6e12c7b79ba6659371c435a
+        tag: v1.0.12
+      darwin:
+        ref: v1.0.13
+        archive_sha256: 7fa16c80c81bd622f7b198d31356da139cc318a63fc7761217af4130903f54a2
+      ohos:
+        ref: v1.0.16
+      linux:
+        ref: v1.0.13
+      windows:
+        ref: v1.0.13
+    used_by: [android, darwin, linux, windows, ohos]
+
+  freetype:
+    description: 字体渲染
+    license: FTL
+    kind: git
+    url: https://gitlab.freedesktop.org/freetype/freetype.git
+    platforms:
+      android:
+        ref: de8b92dd7ec634e9e2b25ef534c54a3537555c11
+        tag: VER-2-13-0
+      darwin:
+        ref: 2.13.2
+        archive_sha256: 12991c4e55c506dd7f9b765933e62fd2be2e06d421505d7950a132e4f1bb484d
+      ohos:
+        ref: VER-2-13-3
+      linux:
+        ref: 2.13.2
+      windows:
+        ref: 2.13.2
+    used_by: [android, darwin, linux, windows, ohos]
+
+  harfbuzz:
+    description: 文字塑形
+    license: MIT
+    kind: git
+    url: https://github.com/harfbuzz/harfbuzz.git
+    platforms:
+      android:
+        ref: a321c4fee56b15247c10f9aa3db7e7ccb3b8173b
+        tag: 7.2.0
+      darwin:
+        ref: 8.1.1
+        archive_sha256: b16e6bc0fc7e6a218583f40c7d201771f2e3072f85ef6e9217b36c1dc6b2aa25
+      ohos:
+        ref: 11.4.5
+      linux:
+        ref: 8.1.1
+      windows:
+        ref: 8.1.1
+    used_by: [android, darwin, linux, windows, ohos]
+
+  libplacebo:
+    description: GPU 渲染后端
+    license: MIT
+    kind: git
+    url: https://code.videolan.org/videolan/libplacebo.git
+    platforms:
+      android:
+        ref: 275f7dea27924cdd34ab2e6c20e448b6bc4fab65
+      ohos:
+        ref: v7.351.0
+      linux:
+        ref: v7.351.0
+      windows:
+        ref: v7.351.0
+      darwin:
+        ref: v7.351.0
+        note: Nix 环境下由 nixpkgs 提供
+    used_by: [android, darwin, linux, windows, ohos]
+
+  shaderc:
+    description: GLSL 编译器 (libplacebo 依赖)
+    license: Apache-2.0
+    kind: git
+    url: https://github.com/google/shaderc.git
+    platforms:
+      ohos:
+        ref: v2025.4
+      android:
+        ref: ndk-builtin
+        kind: system
+        note: 由 Android NDK 提供
+      darwin:
+        ref: system
+        kind: system
+        note: 由 nixpkgs 提供
+      linux:
+        ref: system
+        kind: system
+      windows:
+        ref: system
+        kind: system
+    used_by: [android, darwin, linux, windows, ohos]
+
+  lcms2:
+    description: 色彩管理
+    license: MIT
+    kind: git
+    url: https://github.com/mm2/Little-CMS.git
+    platforms:
+      android:
+        ref: 5176347635785e53ee5cee92328f76fda766ecc6
+        tag: lcms2.17
+      ohos:
+        ref: lcms2.17
+      darwin:
+        ref: system
+        kind: system
+      linux:
+        ref: system
+        kind: system
+      windows:
+        ref: system
+        kind: system
+    used_by: [android, darwin, linux, windows, ohos]
+
+  lua:
+    description: mpv 脚本引擎
+    license: MIT
+    kind: archive
+    url: https://www.lua.org/ftp/lua-5.2.4.tar.gz
+    platforms:
+      android:
+        ref: 5.2.4
+        sha256: b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+      ohos:
+        ref: 5.2.4
+        sha256: b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+      darwin:
+        ref: 5.2.4
+        sha256: b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+      linux:
+        ref: 5.2.4
+        sha256: b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+      windows:
+        ref: 5.2.4
+        sha256: b9e2e4aad6789b3b63a056d442f7b39f0ecfca3ae0f1fc0ae4e9614401b69f4b
+    used_by: [android, darwin, linux, windows, ohos]
+
+  # 以下仅 encodersgpl flavor 需要
+  libx264:
+    description: H.264 编码器 (GPL, 仅 encodersgpl)
+    license: GPL-2.0-or-later
+    flavor_required: encodersgpl
+    kind: git
+    url: https://code.videolan.org/videolan/x264.git
+    platforms:
+      android:
+        ref: 023112c6f2f575c72e9f26274d183b70996fb542
+      darwin:
+        ref: a8b68ebfaa68621b5ac8907610d3335971839d52
+        archive_sha256: 164688b63f11a6e4f6d945057fc5c57d5eefb97973d0029fb0303744e10839ff
+      ohos:
+        ref: b35605ace3ddf7c1a5d67a2eb553f034aef41d55
+        note: 原 stable 分支, 已由 upgrade-check 锁定到 commit; OHOS 当前不构建 encodersgpl
+      linux:
+        ref: a8b68ebfaa68621b5ac8907610d3335971839d52
+      windows:
+        ref: a8b68ebfaa68621b5ac8907610d3335971839d52
+    used_by: [android, darwin, linux, windows]
+
+  libvpx:
+    description: VP8/VP9 编码器 (仅 encodersgpl)
+    license: BSD-3-Clause
+    flavor_required: encodersgpl
+    kind: git
+    url: https://gitlab.freedesktop.org/gstreamer/meson-ports/libvpx.git
+    platforms:
+      android:
+        ref: d6eb9696aa72473c1a11d34d928d35a3acc0c9a9
+        tag: v1.13.0
+      darwin:
+        ref: v1.13.0
+        archive_sha256: 4f872ad2709d17b848b3588231495e432c42b9263731b9121fa210a3c5a893ff
+      linux:
+        ref: v1.13.0
+      windows:
+        ref: v1.13.0
+    used_by: [android, darwin, linux, windows]
+
+  libogg:
+    description: Ogg 容器 (libvorbis 依赖)
+    license: BSD-3-Clause
+    flavor_required: encodersgpl
+    kind: archive
+    url: https://github.com/xiph/ogg/releases/download/v1.3.5/libogg-1.3.5.tar.gz
+    platforms:
+      android:
+        ref: 1.3.5
+        sha256: 0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664
+      darwin:
+        ref: 1.3.5
+        sha256: 0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664
+      linux:
+        ref: 1.3.5
+        sha256: 0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664
+      windows:
+        ref: 1.3.5
+        sha256: 0eb4b4b9420a0f51db142ba3f9c64b333f826532dc0f48c6410ae51f4799b664
+    used_by: [android, darwin, linux, windows]
+
+  libvorbis:
+    description: Vorbis 编码器
+    license: BSD-3-Clause
+    flavor_required: encodersgpl
+    kind: archive
+    url: https://github.com/xiph/vorbis/releases/download/v1.3.7/libvorbis-1.3.7.tar.gz
+    platforms:
+      android:
+        ref: 1.3.7
+        sha256: 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+      darwin:
+        ref: 1.3.7
+        sha256: 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+      linux:
+        ref: 1.3.7
+        sha256: 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+      windows:
+        ref: 1.3.7
+        sha256: 0e982409a9c3fc82ee06e08205b1355e5c6aa4c36bca58146ef399621b0ce5ab
+    used_by: [android, darwin, linux, windows]
+
+  fftools-ffi:
+    description: FFmpeg CLI 的 FFI 封装 (编码器)
+    license: LGPL-2.1-or-later
+    flavor_required: encodersgpl
+    kind: git
+    url: https://github.com/moffatman/fftools-ffi.git
+    platforms:
+      android:
+        ref: 10070acb2c090edda86dba431f6c281145ceb221
+      darwin:
+        ref: 106d58138071eba66c7d814f6573029c712cd597
+        archive_sha256: 4577bb410978f5026270390aa65ebf0307250f3f5b0adf5353e060a5a3f4ee25
+      linux:
+        ref: 106d58138071eba66c7d814f6573029c712cd597
+      windows:
+        ref: 106d58138071eba66c7d814f6573029c712cd597
+    used_by: [android, darwin, linux, windows]
+
+  uchardet:
+    description: 字符编码检测 (darwin full)
+    license: MPL-1.1 / GPL-2.0 / LGPL-2.1
+    kind: archive
+    url: https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz
+    platforms:
+      darwin:
+        ref: 0.0.8
+        sha256: e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+      linux:
+        ref: 0.0.8
+        sha256: e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+      windows:
+        ref: 0.0.8
+        sha256: e97a60cfc00a1c147a674b097bb1422abd9fa78a2d9ce3f3fdcc2e78a34ac5f0
+    used_by: [darwin, linux, windows]
+
+  libpng:
+    description: PNG 解码 (libass 辅助)
+    license: zlib/libpng
+    kind: archive
+    url: https://github.com/pnggroup/libpng/archive/v1.6.40.tar.gz
+    platforms:
+      darwin:
+        ref: 1.6.40
+        sha256: 62d25af25e636454b005c93cae51ddcd5383c40fa14aa3dae8f6576feb5692c2
+      linux:
+        ref: 1.6.40
+        sha256: 62d25af25e636454b005c93cae51ddcd5383c40fa14aa3dae8f6576feb5692c2
+      windows:
+        ref: 1.6.40
+        sha256: 62d25af25e636454b005c93cae51ddcd5383c40fa14aa3dae8f6576feb5692c2
+    used_by: [darwin, linux, windows]
+
+  fontconfig:
+    description: 字体配置 (OHOS)
+    license: MIT
+    kind: git
+    url: https://gitlab.freedesktop.org/fontconfig/fontconfig.git
+    platforms:
+      ohos:
+        ref: 908149a10cc221f78c075c570a9e2e6b7d39496e
+        note: 原 tag 2.17.1, 已由 upgrade-check 锁定到 commit
+      linux:
+        ref: system
+        kind: system
+      windows:
+        ref: system
+        kind: system
+      darwin:
+        ref: system
+        kind: system
+      android:
+        ref: system
+        kind: system
+    used_by: [ohos, linux, windows, darwin, android]
+
+  dovi_tools:
+    description: Dolby Vision 工具 (libplacebo 依赖)
+    license: MIT
+    kind: git
+    url: https://github.com/quietvoid/dovi_tool.git
+    platforms:
+      ohos:
+        ref: 2.3.1
+      linux:
+        ref: 2.3.1
+      windows:
+        ref: 2.3.1
+      darwin:
+        ref: system
+        kind: system
+      android:
+        ref: system
+        kind: system
+    used_by: [ohos, linux, windows, darwin, android]
+
+  media-kit-android-helper:
+    description: media-kit Android JNI 辅助库
+    license: proprietary (archive-user)
+    kind: git
+    url: https://github.com/archive-user/media-kit-android-helper.git
+    platforms:
+      android:
+        ref: 87c2fe69469c37213c16b93888ab742403605ad7
+    used_by: [android]
+
+toolchains:
+  android-ndk:
+    kind: sdk
+    platforms:
+      android:
+        version: 27.2.12479018
+        note: 由 Android SDK manager 管理, 固定版本
+  ohos-sdk:
+    kind: sdk
+    platforms:
+      ohos:
+        version: 6.0-Release
+        note: Linux 自动下载, macOS 需 DevEco Studio
+  darwin-xcode:
+    kind: sdk
+    platforms:
+      darwin:
+        version: system
+        note: GitHub Actions macOS runner 提供

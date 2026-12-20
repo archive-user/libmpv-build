@@ -1,0 +1,146 @@
+# 统一功能档位定义 / Unified feature flavors
+#
+# 来源: libmpv-darwin-build/nix/utils/constants/flavors.nix 与
+#       libmpv-android-video-build/buildscripts/flavors/*.sh
+#
+# 包含关系 (与 darwin 项目一致):
+#   variant: audio ⊂ video
+#   flavor:  default ⊂ full ⊂ encodersgpl
+#
+# 许可边界:
+#   default / full   -> 可商用 (mpv LGPL, ffmpeg LGPL)
+#   encodersgpl      -> 不可商用 (ffmpeg GPL, libx264 GPL)
+
+schema: 1
+
+variants:
+  audio:
+    description: 仅音频解码, 体积最小
+    includes_ffmpeg_components: [avcodec, avformat, avutil, swresample]
+  video:
+    description: 音频 + 视频解码 + 字幕渲染
+    includes_variant: audio
+    includes_ffmpeg_components: [avcodec, avformat, avutil, swscale, swresample, avfilter]
+
+flavors:
+  default:
+    description: 基础解码, 可商用
+    commercial_use: true
+    license: LGPL-2.1-or-later
+    ffmpeg:
+      gpl: false
+      nonfree: false
+      version3: true
+      static: true
+      shared: false
+      enable:
+        - mbedtls
+        - libdav1d
+        - libxml2
+        - avutil
+        - avcodec
+        - avfilter
+        - avformat
+        - swscale
+        - swresample
+      disable:
+        - encoders
+        - muxers
+        - programs
+        - doc
+        - vulkan
+    mpv:
+      gpl: false
+      cplayer: false
+    dependencies: [mbedtls, dav1d, libxml2, libass, libplacebo, lua]
+
+  full:
+    description: 完整解码 (含 uchardet/libpng), 可商用
+    commercial_use: true
+    license: LGPL-2.1-or-later
+    extends: default
+    ffmpeg:
+      enable_decoders: all
+      enable_demuxers: all
+      enable_parsers: all
+      enable_filters: all
+    mpv:
+      gpl: false
+    dependencies: [mbedtls, dav1d, libxml2, libass, libplacebo, lua, uchardet, libpng]
+
+  encodersgpl:
+    description: 含 GPL 编码器 (libx264/libvpx/libvorbis), 不可商用
+    commercial_use: false
+    license: GPL-2.1-or-later
+    extends: full
+    ffmpeg:
+      gpl: true
+      nonfree: false
+      enable:
+        - libx264
+        - libvpx
+        - libvorbis
+        - muxers
+        - encoders
+        - filters
+    mpv:
+      gpl: false
+    dependencies:
+      - mbedtls
+      - dav1d
+      - libxml2
+      - libass
+      - libplacebo
+      - lua
+      - uchardet
+      - libpng
+      - libx264
+      - libvpx
+      - libogg
+      - libvorbis
+      - fftools-ffi
+
+# 每个平台实际支持的组合 (矩阵裁剪, 避免无效构建)
+support_matrix:
+  android:
+    variants: [audio, video]
+    flavors: [default, full, encodersgpl]
+    outputs: [aar]
+  darwin:
+    variants: [audio, video]
+    flavors: [default, full, encodersgpl]
+    outputs: [libs, xcframeworks]
+    architectures: [arm64, amd64, universal]
+    os: [ios, iossimulator, macos]
+  linux:
+    variants: [video]
+    flavors: [default, full]
+    outputs: [shared]
+    architectures: [x86_64, aarch64]
+  windows:
+    variants: [video]
+    flavors: [default, lgpl]
+    outputs: [dll]
+    architectures: [x86_64, aarch64]
+  ohos:
+    variants: [video]
+    flavors: [default]
+    outputs: [shared]
+    architectures: [arm64]
+
+# 产物命名: libmpv-<format>_<version>_<os>-<arch>-<variant>-<flavor>.tar.gz
+naming:
+  template: "libmpv-{format}_{version}_{os}-{arch}-{variant}-{flavor}.{ext}"
+  fields:
+    format: [libs, xcframeworks, aar, shared, dll]
+    version: "vX.Y.Z 由 release tag 决定"
+    os: [android, ios, iossimulator, macos, linux, windows, ohos]
+    arch: [arm64, amd64, universal, x86_64, aarch64, armeabi-v7a]
+    variant: [audio, video]
+    flavor: [default, full, encodersgpl, lgpl]
+  ext_by_format:
+    aar: aar
+    dll: 7z
+    libs: tar.gz
+    xcframeworks: tar.gz
+    shared: tar.gz

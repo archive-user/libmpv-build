@@ -1,0 +1,20 @@
+[submodule "vendors/libmpv-android-video-build"]
+	path = vendors/libmpv-android-video-build
+	url = https://github.com/archive-user/libmpv-android-video-build.git
+	branch = main
+[submodule "vendors/libmpv-darwin-build"]
+	path = vendors/libmpv-darwin-build
+	url = https://github.com/archive-user/libmpv-darwin-build.git
+	branch = main
+[submodule "vendors/libmpv-linux-build"]
+	path = vendors/libmpv-linux-build
+	url = https://github.com/archive-user/libmpv-linux-build.git
+	branch = main
+[submodule "vendors/mpv-winbuild"]
+	path = vendors/mpv-winbuild
+	url = https://github.com/archive-user/mpv-winbuild.git
+	branch = main
+[submodule "vendors/libmpv-ohos-build"]
+	path = vendors/libmpv-ohos-build
+	url = https://github.com/archive-user/libmpv-ohos-build.git
+	branch = main

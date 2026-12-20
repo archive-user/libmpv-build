@@ -1,0 +1,58 @@
+name: Upgrade Check
+
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+    inputs:
+      pin:
+        description: 将已解析的 pending 依赖写回 manifest 并创建 PR
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install PyYAML
+        run: pip install pyyaml
+
+      - name: Check upstream changes
+        id: check
+        env:
+          PIN: ${{ inputs.pin || true }}
+        run: |
+          if [ "$PIN" = "true" ]; then
+            python scripts/upgrade_check.py --mode all --pin > report.json
+          else
+            python scripts/upgrade_check.py --mode all > report.json
+          fi
+          cat report.json
+
+      - name: Create update PR
+        if: inputs.pin && github.event_name == 'workflow_dispatch'
+        uses: peter-evans/create-pull-request@v6
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+          commit-message: 'chore: pin dependencies and update vendor refs'
+          title: 'chore: 自动锁定依赖与 vendor 更新'
+          body: |
+            由 `upgrade-check` 工作流生成。
+
+            请检查 `report.json` 中的 vendor 更新项，确认后合并。
+            合并前 CI 会自动验证配置。
+          branch: automation/upgrade-check
+          delete-branch: true
+          add-paths: |
+            config/manifest.yaml
+            config/platforms.yaml

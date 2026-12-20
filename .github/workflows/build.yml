@@ -1,0 +1,178 @@
+name: Build libmpv
+
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: 目标平台
+        required: true
+        default: android
+        type: choice
+        options: [android, darwin, linux, windows, ohos]
+      target_os:
+        description: 目标系统 (darwin 用 macos/ios/iossimulator, 其余选 auto)
+        required: false
+        default: auto
+        type: choice
+        options: [auto, macos, ios, iossimulator]
+      variant:
+        description: 音频/视频变体
+        required: true
+        default: video
+        type: choice
+        options: [audio, video]
+      flavor:
+        description: 功能档位
+        required: true
+        default: default
+        type: choice
+        options: [default, full, encodersgpl, lgpl]
+      arch:
+        description: 架构 (auto 表示平台默认)
+        required: false
+        default: auto
+      version:
+        description: 版本号 (用于产物命名与 Release tag)
+        required: true
+        default: v0.0.1
+      publish_release:
+        description: 发布到 GitHub Release
+        required: false
+        default: false
+        type: boolean
+  schedule:
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: write
+  actions: read
+
+concurrency:
+  group: libmpv-build-${{ inputs.platform }}-${{ inputs.flavor }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      vendor_repo: ${{ steps.cfg.outputs.vendor_repo }}
+      vendor_ref: ${{ steps.cfg.outputs.vendor_ref }}
+      runner: ${{ steps.cfg.outputs.runner }}
+      output_format: ${{ steps.cfg.outputs.output_format }}
+      digest: ${{ steps.digest.outputs.value }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Validate manifest
+        run: python scripts/configlib.py validate
+
+      - name: Read platform configuration
+        id: cfg
+        env:
+          PLATFORM: ${{ inputs.platform }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'scripts')
+          from configlib import load_platforms
+          cfg = load_platforms()['platforms'][os.environ['PLATFORM']]
+          outputs = cfg.get('outputs') or []
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as fh:
+              for key in ('vendor_repo', 'vendor_ref', 'runner'):
+                  fh.write(f"{key}={cfg.get(key, '')}\n")
+              fh.write(f"output_format={outputs[0].get('format', 'libs') if outputs else 'libs'}\n")
+          PY
+
+      - name: Compute dependency digest
+        id: digest
+        run: echo "value=$(python scripts/configlib.py digest)" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: prepare
+    runs-on: ${{ needs.prepare.outputs.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Checkout vendor project at pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.prepare.outputs.vendor_repo }}
+          ref: ${{ needs.prepare.outputs.vendor_ref }}
+          path: vendor
+          fetch-depth: 1
+
+      - name: Cache dependencies
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: libmpv-${{ inputs.platform }}-${{ inputs.flavor }}-${{ needs.prepare.outputs.digest }}-${{ needs.prepare.outputs.vendor_ref }}
+
+      - name: Fetch and verify dependencies
+        run: python scripts/fetch.py --platform ${{ inputs.platform }} --flavor ${{ inputs.flavor }}
+
+      - name: Apply patches
+        shell: bash
+        run: |
+          deps=$(python scripts/configlib.py deps --platform "${{ inputs.platform }}" --flavor "${{ inputs.flavor }}" \
+            | python -c "import json,sys; print(' '.join(d['name'] for d in json.load(sys.stdin)))")
+          for dep in $deps; do
+            if [ -d "cache/sources/$dep/.git" ]; then
+              python scripts/apply_patches.py --target "cache/sources/$dep" --dep "$dep" --platform "${{ inputs.platform }}"
+            fi
+          done
+
+      - name: Install Nix (darwin only)
+        if: inputs.platform == 'darwin'
+        run: |
+          sh <(curl -L https://nixos.org/nix/install) --daemon
+          echo "NIX_PATH=nixpkgs=channel:nixpkgs-unstable" >> "$GITHUB_ENV"
+
+      - name: Build
+        shell: bash
+        run: |
+          target_os="${{ inputs.target_os }}"
+          [ "$target_os" = "auto" ] && target_os="${{ inputs.platform }}"
+          python scripts/build.py \
+            --platform "${{ inputs.platform }}" \
+            --variant "${{ inputs.variant }}" \
+            --flavor "${{ inputs.flavor }}" \
+            --arch "${{ inputs.arch }}" \
+            --os "$target_os" \
+            --format "${{ needs.prepare.outputs.output_format }}" \
+            --vendor-dir vendor
+
+      - name: Package with unified naming
+        shell: bash
+        run: |
+          target_os="${{ inputs.target_os }}"
+          [ "$target_os" = "auto" ] && target_os="${{ inputs.platform }}"
+          if [ -z "$(ls -A .build-staging 2>/dev/null)" ]; then
+            echo "::warning::没有收集到构建产物, 请检查 platforms.yaml 的 outputs 配置"
+          fi
+          python scripts/package.py \
+            --format "${{ needs.prepare.outputs.output_format }}" \
+            --os "$target_os" \
+            --arch "${{ inputs.arch }}" \
+            --variant "${{ inputs.variant }}" \
+            --flavor "${{ inputs.flavor }}" \
+            --version "${{ inputs.version }}" \
+            --input .build-staging
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libmpv-${{ inputs.platform }}-${{ inputs.variant }}-${{ inputs.flavor }}
+          path: artifacts/*
+          if-no-files-found: warn
+
+      - name: Publish release
+        if: inputs.publish_release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version }}
+          files: artifacts/*
