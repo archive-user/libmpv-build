@@ -324,12 +324,35 @@ jobs:
           chmod +x build.sh
           sed -i '/ccache_conf.in/d' mpv-winbuild-cmake/CMakeLists.txt || true
           sed -i '/ccache/d' mpv-winbuild-cmake/exec.in || true
+          # 与原项目 mpv.yml 一致: 用时间戳 + run_id 做缓存 key 后缀,
+          # 使"源码缓存/工具链缓存"可跨 run 命中 restore-keys 的最新一条.
+          echo "cache_suffix=$(date +%Y-%m-%d)-${{ github.run_id }}-${{ github.run_attempt }}" >> $GITHUB_ENV
+      - name: Restore toolchain cache
+        # build64 含 llvm/clang 源码+构建产物+install 工具链; 这是最大的耗时来源.
+        # key 带 cache_suffix, restore-keys 用前缀匹配最近一次缓存.
+        uses: actions/cache/restore@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/build64
+          key: winbuild-toolchain-64-${{ env.cache_suffix }}
+          restore-keys: winbuild-toolchain-64-
       - name: Restore source cache
         uses: actions/cache/restore@v4
         with:
           path: scripts/build/windows/mpv-winbuild-cmake/src_packages
-          key: winbuild-src-${{ runner.os }}-${{ github.run_id }}
+          key: winbuild-src-${{ runner.os }}-${{ env.cache_suffix }}
           restore-keys: winbuild-src-${{ runner.os }}-
+      - name: Restore clang sysroot cache
+        uses: actions/cache/restore@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/clang_root
+          key: winbuild-clang_root-64-${{ env.cache_suffix }}
+          restore-keys: winbuild-clang_root-64-
+      - name: Restore rust cache
+        uses: actions/cache/restore@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/install_rustup
+          key: winbuild-rust-${{ env.cache_suffix }}
+          restore-keys: winbuild-rust-
       - name: Apply patches
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: |
@@ -341,12 +364,30 @@ jobs:
       - name: Build
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: bash ../build.sh -t 64 -c clang -s true
+      - name: Save toolchain cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/build64
+          key: winbuild-toolchain-64-${{ env.cache_suffix }}
       - name: Save source cache
         if: success()
         uses: actions/cache/save@v4
         with:
           path: scripts/build/windows/mpv-winbuild-cmake/src_packages
-          key: winbuild-src-${{ runner.os }}-${{ github.run_id }}
+          key: winbuild-src-${{ runner.os }}-${{ env.cache_suffix }}
+      - name: Save clang sysroot cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/clang_root
+          key: winbuild-clang_root-64-${{ env.cache_suffix }}
+      - name: Save rust cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: scripts/build/windows/mpv-winbuild-cmake/install_rustup
+          key: winbuild-rust-${{ env.cache_suffix }}
       - name: Collect artifacts
         run: |
           mkdir -p .build-staging
