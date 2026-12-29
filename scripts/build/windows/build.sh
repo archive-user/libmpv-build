@@ -1,6 +1,11 @@
 #!/bin/bash
 set -x
 
+# download 阶段由 CMake ExternalProject 内部调用 `cmake --build` 并行 clone 100+ 仓库;
+# 限制其并发度以降低 GitHub 对 --filter=tree:0 partial clone 的瞬时限流概率.
+# 注意: 此变量只影响 `cmake --build`, 不影响后续直接调用的 `ninja` 编译并发.
+export CMAKE_BUILD_PARALLEL_LEVEL=4
+
 main() {
     gitdir=$(pwd)
     clang_root=$(pwd)/clang_root
@@ -62,7 +67,24 @@ build() {
     fi
     cmake -Wno-dev --fresh -DTARGET_ARCH=$arch-w64-mingw32 $gcc_arch -DCOMPILER_TOOLCHAIN=$compiler "${clang_option[@]}" $extra_option -DENABLE_CCACHE=ON -DSINGLE_SOURCE_LOCATION=$srcdir -DRUSTUP_LOCATION=$buildroot/install_rustup -G Ninja -H$gitdir -B$buildroot/build$bit
 
-    ninja -C $buildroot/build$bit download || true
+    # 并行 clone 100+ 个 --filter=tree:0 partial 仓库易触发 GitHub 瞬时限流/失败,
+    # 个别包 clone 失败会留下残缺目录, 使后续 ninja update 的 git 命令向上找到
+    # mpv-winbuild-cmake/.git 并 83 路争抢 index.lock / ORIG_HEAD 导致连锁崩溃.
+    # 重试 download (已成功的 stamp 会保留, 只补跑失败的包), 仍失败则立即终止,
+    # 绝不把残缺源码带入后续步骤.
+    local download_ok=0
+    for attempt in 1 2 3 4 5; do
+        if ninja -C $buildroot/build$bit download; then
+            download_ok=1
+            break
+        fi
+        echo "download 第 $attempt 次失败, 重试未完成的包..."
+        sleep 3
+    done
+    if [ "$download_ok" -ne 1 ]; then
+        echo "download 重试后仍失败, 终止构建"
+        exit 1
+    fi
 
     if [ "$compiler" == "gcc" ] && [ ! -f "$buildroot/build$bit/install/bin/cross-gcc" ]; then
         ninja -C $buildroot/build$bit gcc && rm -rf $buildroot/build$bit/toolchain
