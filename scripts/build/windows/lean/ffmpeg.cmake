@@ -65,7 +65,6 @@ ExternalProject_Add(ffmpeg
         --disable-protocols
         --disable-filters
         --disable-doc
-        --disable-postproc
         --disable-programs
         --disable-gray
         --disable-swscale-alpha
@@ -112,7 +111,6 @@ ExternalProject_Add(ffmpeg
         --enable-libsoxr
         --enable-libspeex
         --enable-libmysofa
-        --enable-libshaderc
         --enable-libfribidi
         --enable-libfreetype
 
