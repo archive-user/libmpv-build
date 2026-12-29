@@ -327,42 +327,41 @@ jobs:
           # 与原项目 mpv.yml 一致: 用时间戳 + run_id 做缓存 key 后缀,
           # 使"工具链缓存"可跨 run 命中 restore-keys 的最新一条.
           echo "cache_suffix=$(date +%Y-%m-%d)-${{ github.run_id }}-${{ github.run_attempt }}" >> $GITHUB_ENV
-      - name: Restore toolchain cache
-        id: restore_toolchain
-        # build64 含 llvm/clang 源码+构建产物+install 工具链; 这是最大的耗时来源.
-        # 与 src_packages 用同一个 cache_suffix 绑定: 两者必须同版本一起恢复/保存,
-        # 否则会出现 build64 未命中、src_packages 命中旧版已打补丁源码的错配,
-        # 导致 stamp 失效后在脏源码上重跑 `git am --3way` 报
+      - name: Restore core cache
+        id: restore_core
+        # build64 (ExternalProject stamp/构建产物) 与 src_packages (源码) 必须原子地
+        # 同批恢复/保存! 分开缓存 + 各自的 restore-keys 前缀匹配会命中不同 run 的缓存,
+        # 拼凑出 "build64 新 + src_packages 旧" 的错配: ninja update 因旧源码缺包中止,
+        # 进而在已打补丁的旧源码上重跑 git am --3way 报
         # "sha1 information is lacking or useless / could not build fake ancestor".
+        # 合并为单一缓存条目后, 要么一起命中、要么一起重建, 从根上杜绝错配.
         uses: actions/cache/restore@v4
         with:
-          path: scripts/build/windows/mpv-winbuild-cmake/build64
-          key: winbuild-toolchain-64-${{ env.cache_suffix }}
-          restore-keys: winbuild-toolchain-64-
-      - name: Restore source cache
-        # 缓存 src_packages 避免每次从零并行 clone 100+ 仓库 (既慢又易受网络抖动
-        # 导致个别包 clone 失败). 必须与 build64 同批保存/恢复以保持 stamp 与源码一致.
-        uses: actions/cache/restore@v4
-        with:
-          path: scripts/build/windows/mpv-winbuild-cmake/src_packages
-          key: winbuild-src-${{ runner.os }}-${{ env.cache_suffix }}
-          restore-keys: winbuild-src-${{ runner.os }}-
-      - name: Sanitize source cache
+          path: |
+            scripts/build/windows/mpv-winbuild-cmake/build64
+            scripts/build/windows/mpv-winbuild-cmake/src_packages
+          key: winbuild-core-64-${{ env.cache_suffix }}
+          restore-keys: winbuild-core-64-
+      - name: Sanitize core cache
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: |
-          # 1) 一致性守卫: build64 未命中时 stamp 全失效, 若 src_packages 命中了旧缓存,
-          #    会在"已打补丁的旧源码"上重跑 git am --3way 而失败 (见上方说明).
-          #    此时清空 src_packages 让 ExternalProject 重新干净 clone.
-          if [ -z "${{ steps.restore_toolchain.outputs.cache-matched-key }}" ]; then
-            echo "build64 未命中, 清空 src_packages 以避免与旧源码错配"
-            rm -rf src_packages
+          # 完整性守卫: core 未命中, 或 src_packages 存在空目录 (clone 失败残留)
+          # 时, 一起清空 build64/src_packages 强制干净重建. 只保留完整一致的缓存,
+          # 避免残缺目录让 ninja update 的 git 命令找不到 .git 而向上污染
+          # mpv-winbuild-cmake/.git, 83 路并行争抢 index.lock / ORIG_HEAD.
+          incomplete=0
+          if [ -z "${{ steps.restore_core.outputs.cache-matched-key }}" ]; then
+            echo "core 缓存未命中, 强制干净构建"
+            incomplete=1
+          elif [ -d src_packages ] && [ -n "$(find src_packages -mindepth 1 -maxdepth 1 -type d -empty -print -quit)" ]; then
+            echo "src_packages 含空目录 (缓存不完整), 强制干净构建"
+            incomplete=1
+          fi
+          if [ "$incomplete" -eq 1 ]; then
+            rm -rf build64 src_packages
           fi
           mkdir -p src_packages
-          # 2) 清理 clone 失败留下的空目录: 否则 ninja update 的 git 命令在其内找不到
-          #    .git 会向上定位到 mpv-winbuild-cmake/.git, 83 路并行争抢 index.lock /
-          #    ORIG_HEAD 导致连锁崩溃 (本次日志即如此).
-          find src_packages -mindepth 1 -maxdepth 1 -type d -empty -delete
-          # 3) 清理残留的 git 锁文件
+          # 清理残留的 git 锁文件
           rm -f .git/index.lock
       - name: Restore clang sysroot cache
         uses: actions/cache/restore@v4
@@ -397,18 +396,14 @@ jobs:
       - name: Build
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: bash ../build.sh -t 64 -c clang -s true
-      - name: Save toolchain cache
+      - name: Save core cache
         if: success()
         uses: actions/cache/save@v4
         with:
-          path: scripts/build/windows/mpv-winbuild-cmake/build64
-          key: winbuild-toolchain-64-${{ env.cache_suffix }}
-      - name: Save source cache
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: scripts/build/windows/mpv-winbuild-cmake/src_packages
-          key: winbuild-src-${{ runner.os }}-${{ env.cache_suffix }}
+          path: |
+            scripts/build/windows/mpv-winbuild-cmake/build64
+            scripts/build/windows/mpv-winbuild-cmake/src_packages
+          key: winbuild-core-64-${{ env.cache_suffix }}
       - name: Save clang sysroot cache
         if: success()
         uses: actions/cache/save@v4
