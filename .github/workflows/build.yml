@@ -362,6 +362,16 @@ jobs:
             [ -f "$patch" ] || continue
             git am --3way "$patch" || git am --abort || true
           done
+      - name: Apply lean video-only config
+        # 参考 archive-user/libmpv-win32-video-cmake: 用精简版 ffmpeg.cmake/mpv.cmake
+        # 覆盖上游全功能版 (ffmpeg 白名单解码器 + --enable-small + --enable-stripping,
+        # mpv -Ddebug=false + 禁用 lua/js/openal/vapoursynth 等), 大幅减小 libmpv-2.dll 体积.
+        # packages_check.cmake / cargo_config.in 在 clang 下已与参考版等价, 无需覆盖.
+        # 必须放在 Apply patches 之后: git am 要求工作区干净, 先覆盖会让 git am 全部失败.
+        working-directory: scripts/build/windows
+        run: |
+          cp lean/ffmpeg.cmake mpv-winbuild-cmake/packages/ffmpeg.cmake
+          cp lean/mpv.cmake     mpv-winbuild-cmake/packages/mpv.cmake
       - name: Build
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: bash ../build.sh -t 64 -c clang -s true
