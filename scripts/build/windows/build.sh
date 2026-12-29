@@ -88,8 +88,17 @@ build() {
 
     if [ "$compiler" == "gcc" ] && [ ! -f "$buildroot/build$bit/install/bin/cross-gcc" ]; then
         ninja -C $buildroot/build$bit gcc && rm -rf $buildroot/build$bit/toolchain
-    elif [ "$compiler" == "clang" ] && [ ! "$(ls -A $clang_root/bin/clang)" ]; then
-        ninja -C $buildroot/build$bit llvm && ninja -C $buildroot/build$bit llvm-clang
+    elif [ "$compiler" == "clang" ]; then
+        # LLVM 本体 (~2h) 安装到 clang_root, 已由 clang_root 缓存覆盖, 命中则跳过.
+        if [ ! "$(ls -A $clang_root/bin/clang)" ]; then
+            ninja -C $buildroot/build$bit llvm
+        fi
+        # llvm-clang 负责构建 mingw sysroot (headers/crt/compiler-rt/libc++/winpthreads),
+        # 安装到 MINGW_INSTALL_PREFIX (build64/install/...), 不在 clang_root 缓存里.
+        # 当 core 缓存未命中时 sysroot 为空, 若跳过会导致所有包的 CMake 编译器检测
+        # 集体失败 (brotli/zlib/vulkan-header/libiconv configure 报错).
+        # 它不依赖 LLVM 本体, ninja 按 stamp 增量: 已建好则秒过, 不会重编 LLVM.
+        ninja -C $buildroot/build$bit llvm-clang
     fi
 
     if [[ ! "$(ls -A $buildroot/install_rustup/.cargo/bin)" ]]; then
