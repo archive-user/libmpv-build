@@ -329,17 +329,20 @@ jobs:
           echo "cache_suffix=$(date +%Y-%m-%d)-${{ github.run_id }}-${{ github.run_attempt }}" >> $GITHUB_ENV
       - name: Restore core cache
         id: restore_core
-        # build64 (ExternalProject stamp/构建产物) 与 src_packages (源码) 必须原子地
-        # 同批恢复/保存! 分开缓存 + 各自的 restore-keys 前缀匹配会命中不同 run 的缓存,
-        # 拼凑出 "build64 新 + src_packages 旧" 的错配: ninja update 因旧源码缺包中止,
-        # 进而在已打补丁的旧源码上重跑 git am --3way 报
-        # "sha1 information is lacking or useless / could not build fake ancestor".
-        # 合并为单一缓存条目后, 要么一起命中、要么一起重建, 从根上杜绝错配.
+        # build64 (stamp/构建产物/sysroot), src_packages (源码), clang_root (LLVM/clang
+        # 工具链) 必须原子地同批恢复/保存! 分开缓存 + 各自的 restore-keys 前缀匹配会命中
+        # 不同 run 的缓存, 拼凑出版本错配:
+        #   - "build64 新 + src_packages 旧" → update 因旧源码缺包中止, 重跑 git am --3way
+        #     报 "sha1 information is lacking / could not build fake ancestor";
+        #   - "clang_root 旧 (clang 22) + 上游 toolchain 新 (clang 23)" → build.sh 跳过
+        #     ninja llvm, 旧 clang 配新 toolchain, 所有包 configure 集体失败.
+        # 合并为单一缓存条目后, 三者要么一起命中、要么一起重建, 从根上杜绝错配.
         uses: actions/cache/restore@v4
         with:
           path: |
             scripts/build/windows/mpv-winbuild-cmake/build64
             scripts/build/windows/mpv-winbuild-cmake/src_packages
+            scripts/build/windows/mpv-winbuild-cmake/clang_root
           key: winbuild-core-64-${{ env.cache_suffix }}
           restore-keys: winbuild-core-64-
       - name: Sanitize core cache
@@ -358,17 +361,11 @@ jobs:
             incomplete=1
           fi
           if [ "$incomplete" -eq 1 ]; then
-            rm -rf build64 src_packages
+            rm -rf build64 src_packages clang_root
           fi
           mkdir -p src_packages
           # 清理残留的 git 锁文件
           rm -f .git/index.lock
-      - name: Restore clang sysroot cache
-        uses: actions/cache/restore@v4
-        with:
-          path: scripts/build/windows/mpv-winbuild-cmake/clang_root
-          key: winbuild-clang_root-64-${{ env.cache_suffix }}
-          restore-keys: winbuild-clang_root-64-
       - name: Restore rust cache
         uses: actions/cache/restore@v4
         with:
@@ -406,13 +403,8 @@ jobs:
           path: |
             scripts/build/windows/mpv-winbuild-cmake/build64
             scripts/build/windows/mpv-winbuild-cmake/src_packages
+            scripts/build/windows/mpv-winbuild-cmake/clang_root
           key: winbuild-core-64-${{ env.cache_suffix }}
-      - name: Save clang sysroot cache
-        if: success()
-        uses: actions/cache/save@v4
-        with:
-          path: scripts/build/windows/mpv-winbuild-cmake/clang_root
-          key: winbuild-clang_root-64-${{ env.cache_suffix }}
       - name: Save rust cache
         if: success()
         uses: actions/cache/save@v4
