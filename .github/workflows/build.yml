@@ -396,8 +396,25 @@ jobs:
       - name: Build
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: bash ../build.sh -t 64 -c clang -s true
+      - name: Dump configure error logs
+        if: failure()
+        working-directory: scripts/build/windows/mpv-winbuild-cmake
+        # ExternalProject 的 LOG_CONFIGURE 把 configure 报错写到 *-err.log, 主日志看不到;
+        # 失败时 dump 出来便于定位 (如 ffmpeg configure 的具体 ERROR).
+        run: |
+          echo "=== ffmpeg configure error log ==="
+          find build64/packages/ffmpeg-prefix -name 'ffmpeg-configure-err.log' -exec tail -n 80 {} \; 2>/dev/null || true
+          echo "=== newest non-empty error logs ==="
+          find build64 -name '*-err.log' -size +0c -printf '%T@ %p\n' 2>/dev/null \
+            | sort -rn | head -n 5 | cut -d' ' -f2- | while read -r f; do
+                echo "--- $f ---"
+                tail -n 40 "$f"
+              done
       - name: Save core cache
-        if: success()
+        # 与原项目 mpv.yml 一致: 即使构建失败也保存, 保住已编译的 LLVM/clang_root
+        # (~2h) 和各包成果, 避免每次失败都从头重编. 三者原子一起保存, 下次命中时
+        # Sanitize 守卫会校验完整性, 不会引入残缺缓存错配.
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: |
@@ -406,7 +423,7 @@ jobs:
             scripts/build/windows/mpv-winbuild-cmake/clang_root
           key: winbuild-core-64-${{ env.cache_suffix }}
       - name: Save rust cache
-        if: success()
+        if: always()
         uses: actions/cache/save@v4
         with:
           path: scripts/build/windows/mpv-winbuild-cmake/install_rustup
