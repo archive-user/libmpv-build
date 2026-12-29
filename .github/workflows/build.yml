@@ -393,6 +393,9 @@ jobs:
         run: |
           cp lean/ffmpeg.cmake mpv-winbuild-cmake/packages/ffmpeg.cmake
           cp lean/mpv.cmake     mpv-winbuild-cmake/packages/mpv.cmake
+          # 精简版 ffmpeg 不启用 libgme, 无需 game-music-emu; 它在上游 ep 列表中会被
+          # ninja download 无条件 clone, 且该仓库在本 CI 环境稳定 clone 失败, 移除之.
+          sed -i '/^    game-music-emu$/d' mpv-winbuild-cmake/packages/CMakeLists.txt
       - name: Build
         working-directory: scripts/build/windows/mpv-winbuild-cmake
         run: bash ../build.sh -t 64 -c clang -s true
